@@ -39,6 +39,8 @@ LAN binding should set `host: 0.0.0.0` and a non-empty `api_token` in config.
 
 ## API
 
+下游调用方使用说明见：[docs/downstream-api-usage.md](docs/downstream-api-usage.md)。
+
 List models:
 
 ```bash
