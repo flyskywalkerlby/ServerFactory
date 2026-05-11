@@ -22,6 +22,10 @@ def test_default_config_targets_known_local_audio_models() -> None:
     assert settings.models.indextts2.device == "cuda:0"
     assert settings.models.indextts2.use_fp16 is False
     assert settings.models.indextts2.use_cuda_kernel is False
+    assert settings.models.indextts2.runtime == "subprocess"
+    assert settings.models.indextts2.conda_env == "indextts"
+    assert settings.models.indextts2.conda_executable == "conda"
+    assert settings.models.indextts2.runner_timeout_seconds == 900.0
     assert settings.models.indextts2.emo_alpha == 0.55
     assert settings.models.indextts2.max_text_tokens_per_segment == 120
 
@@ -51,6 +55,10 @@ models:
     device: cpu
     use_fp16: true
     use_cuda_kernel: true
+    runtime: in_process
+    conda_env: custom-index
+    conda_executable: /opt/conda/bin/conda
+    runner_timeout_seconds: 33
     emo_alpha: 0.7
     max_text_tokens_per_segment: 88
 """,
@@ -76,5 +84,9 @@ models:
     assert settings.models.indextts2.device == "cpu"
     assert settings.models.indextts2.use_fp16 is True
     assert settings.models.indextts2.use_cuda_kernel is True
+    assert settings.models.indextts2.runtime == "in_process"
+    assert settings.models.indextts2.conda_env == "custom-index"
+    assert settings.models.indextts2.conda_executable == "/opt/conda/bin/conda"
+    assert settings.models.indextts2.runner_timeout_seconds == 33.0
     assert settings.models.indextts2.emo_alpha == 0.7
     assert settings.models.indextts2.max_text_tokens_per_segment == 88

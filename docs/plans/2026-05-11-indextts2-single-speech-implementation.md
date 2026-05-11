@@ -4,7 +4,7 @@
 
 **Goal:** Add a single-utterance IndexTTS2 model provider and one copyable downstream client at `clients/indextts2.py`.
 
-**Architecture:** Reuse the existing `/v1/audio/speech` endpoint and provider registry. Add an `IndexTTS2Provider` that lazy-loads the vendor runtime, runs `tts.infer(...)` into a temporary WAV file, and returns the bytes through the existing response path.
+**Architecture:** Reuse the existing `/v1/audio/speech` endpoint and provider registry. Add an `IndexTTS2Provider` that defaults to an isolated `conda run -n indextts` runner, runs `tts.infer(...)` into a temporary WAV file, and returns the bytes through the existing response path.
 
 **Tech Stack:** Python 3.12, FastAPI, pytest, stdlib urllib client, IndexTTS2 vendor runtime.
 
@@ -59,7 +59,7 @@ Expected: FAIL because `IndexTTS2Provider` does not exist.
 
 **Step 3: Write minimal implementation**
 
-Implement provider with lazy import, temp WAV output, per-provider lock, metadata, and health checks.
+Implement provider with temp WAV output, per-provider lock, metadata, health checks, an isolated subprocess runner for the default runtime, and an injected in-process path for unit tests.
 
 **Step 4: Run test to verify it passes**
 
@@ -70,6 +70,19 @@ Expected: PASS.
 **Step 5: Commit**
 
 Run: `git add serverfactory/providers/indextts2.py tests/test_indextts2_provider.py && git commit -m "feat: add indextts2 provider"`
+
+### Task 2.5: Runtime Isolation
+
+**Files:**
+- Modify: `serverfactory/config.py`
+- Modify: `serverfactory/providers/indextts2.py`
+- Create: `serverfactory/providers/indextts2_runner.py`
+- Modify: `tests/test_config.py`
+- Modify: `tests/test_indextts2_provider.py`
+
+**Reason:** The main ServerFactory environment uses a `transformers` version that cannot import the IndexTTS2 vendor runtime. The existing `indextts` conda environment can import it successfully.
+
+**Expected:** Default `indextts2.runtime` is `subprocess`; provider executes `conda run -n indextts python -m serverfactory.providers.indextts2_runner`.
 
 ### Task 3: API Wiring
 

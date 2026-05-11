@@ -11,6 +11,7 @@ Add IndexTTS2 as another local TTS model in ServerFactory. The first IndexTTS2 r
 - Model id: `indextts2`
 - Model directory: `/mnt/d/Novel2Anime/models/TTS/IndexTTS-2`
 - Vendor root: `/home/lby/GitHub/NovelToAnime/server/tts/index_tts/vendor/index_tts`
+- Default runtime: subprocess through conda env `indextts`
 - Runtime class: `indextts.infer_v2.IndexTTS2`
 - Reference call:
 
@@ -73,8 +74,9 @@ Add `IndexTTS2Provider` under `serverfactory/providers/indextts2.py`.
 
 Provider behavior:
 
-- Lazy-loads the model on first request.
-- Inserts the vendor root into `sys.path` before importing `indextts.infer_v2`.
+- Runs IndexTTS2 in the existing `indextts` conda environment by default.
+- Sends a JSON payload to a small Python runner module and reads the generated temporary WAV.
+- Keeps an optional `in_process` runtime path for tests or future environments where dependency versions match.
 - Uses a per-provider lock, matching existing local TTS providers.
 - Writes model output to a temporary WAV file, reads bytes, and deletes the temporary file.
 - Returns `audio/wav`.
@@ -97,6 +99,10 @@ indextts2:
   device: cuda:0
   use_fp16: false
   use_cuda_kernel: false
+  runtime: subprocess
+  conda_env: indextts
+  conda_executable: conda
+  runner_timeout_seconds: 900
   emo_alpha: 0.55
   max_text_tokens_per_segment: 120
 ```

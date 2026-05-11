@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from subprocess import CompletedProcess
 
+import pytest
 from serverfactory.config import IndexTTS2Config
 from serverfactory.providers.indextts2 import IndexTTS2Provider
 
@@ -80,3 +83,78 @@ def test_indextts2_provider_uses_config_defaults(tmp_path: Path) -> None:
     assert call["use_emo_text"] is False
     assert call["emo_text"] is None
     assert call["max_text_tokens_per_segment"] == 120
+
+
+def test_indextts2_provider_runs_default_subprocess_runtime(tmp_path: Path) -> None:
+    calls: list[dict[str, object]] = []
+
+    def fake_runner(command, **kwargs):
+        payload = json.loads(str(kwargs["input"]))
+        Path(payload["output_path"]).write_bytes(b"fake-subprocess-index-wav")
+        calls.append({"command": command, "kwargs": kwargs, "payload": payload})
+        return CompletedProcess(command, 0, stdout="ok", stderr="")
+
+    provider = IndexTTS2Provider(
+        IndexTTS2Config(
+            path=tmp_path / "model",
+            vendor_root=tmp_path / "vendor",
+            conda_env="indextts-test",
+            conda_executable="/opt/conda/bin/conda",
+            runner_timeout_seconds=12.0,
+            emo_alpha=0.55,
+            max_text_tokens_per_segment=120,
+        ),
+        command_runner=fake_runner,
+    )
+
+    audio, media_type = provider.synthesize(
+        "到！",
+        prompt_wav="/tmp/prompt.wav",
+        emo_vector=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9],
+        emo_alpha=0.7,
+        use_emo_text=True,
+        emo_text="请开心地说。",
+        max_text_tokens_per_segment=88,
+    )
+
+    assert audio == b"fake-subprocess-index-wav"
+    assert media_type == "audio/wav"
+    assert provider.metadata.loaded is False
+    assert len(calls) == 1
+    call = calls[0]
+    assert call["command"] == [
+        "/opt/conda/bin/conda",
+        "run",
+        "-n",
+        "indextts-test",
+        "python",
+        "-m",
+        "serverfactory.providers.indextts2_runner",
+    ]
+    assert call["kwargs"]["timeout"] == 12.0
+    assert call["kwargs"]["text"] is True
+    assert call["kwargs"]["capture_output"] is True
+    assert call["kwargs"]["check"] is False
+    assert str(tmp_path / "vendor") in call["kwargs"]["env"]["PYTHONPATH"]
+    assert call["payload"]["model_dir"] == str(tmp_path / "model")
+    assert call["payload"]["vendor_root"] == str(tmp_path / "vendor")
+    assert call["payload"]["prompt_wav"] == "/tmp/prompt.wav"
+    assert call["payload"]["text"] == "到！"
+    assert call["payload"]["emo_vector"] == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9]
+    assert call["payload"]["emo_alpha"] == 0.7
+    assert call["payload"]["use_emo_text"] is True
+    assert call["payload"]["emo_text"] == "请开心地说。"
+    assert call["payload"]["max_text_tokens_per_segment"] == 88
+
+
+def test_indextts2_provider_surfaces_subprocess_failures(tmp_path: Path) -> None:
+    def fake_runner(command, **kwargs):
+        return CompletedProcess(command, 1, stdout="", stderr="runtime exploded")
+
+    provider = IndexTTS2Provider(
+        IndexTTS2Config(path=tmp_path / "model", vendor_root=tmp_path / "vendor"),
+        command_runner=fake_runner,
+    )
+
+    with pytest.raises(RuntimeError, match="runtime exploded"):
+        provider.synthesize("到！", prompt_wav="/tmp/prompt.wav")

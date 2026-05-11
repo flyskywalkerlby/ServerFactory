@@ -37,6 +37,10 @@ class IndexTTS2Config:
     device: str = "cuda:0"
     use_fp16: bool = False
     use_cuda_kernel: bool = False
+    runtime: str = "subprocess"
+    conda_env: str = "indextts"
+    conda_executable: str = "conda"
+    runner_timeout_seconds: float = 900.0
     emo_alpha: float = 0.55
     max_text_tokens_per_segment: int = 120
 
@@ -135,6 +139,12 @@ def _apply_indextts2(config: IndexTTS2Config, raw: dict[str, Any]) -> IndexTTS2C
         device=str(raw.get("device", config.device)),
         use_fp16=bool(raw.get("use_fp16", config.use_fp16)),
         use_cuda_kernel=bool(raw.get("use_cuda_kernel", config.use_cuda_kernel)),
+        runtime=str(raw.get("runtime", config.runtime)),
+        conda_env=str(raw.get("conda_env", config.conda_env)),
+        conda_executable=str(raw.get("conda_executable", config.conda_executable)),
+        runner_timeout_seconds=float(
+            raw.get("runner_timeout_seconds", config.runner_timeout_seconds)
+        ),
         emo_alpha=float(raw.get("emo_alpha", config.emo_alpha)),
         max_text_tokens_per_segment=int(
             raw.get("max_text_tokens_per_segment", config.max_text_tokens_per_segment)

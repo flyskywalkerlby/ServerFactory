@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -17,10 +20,12 @@ class IndexTTS2Provider(ProviderBase):
         *,
         model_id: str = "indextts2",
         model_loader: Callable[[IndexTTS2Config], Any] | None = None,
+        command_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     ) -> None:
         self._config = config
         self._model_id = model_id
         self._model_loader = model_loader
+        self._command_runner = command_runner or subprocess.run
         self._model: Any | None = None
         self._lock = Lock()
 
@@ -34,6 +39,7 @@ class IndexTTS2Provider(ProviderBase):
             description="Local IndexTTS2 single-utterance text-to-speech model",
             defaults={
                 "response_format": "wav",
+                "runtime": self._config.runtime,
                 "emo_alpha": self._config.emo_alpha,
                 "max_text_tokens_per_segment": self._config.max_text_tokens_per_segment,
             },
@@ -49,6 +55,9 @@ class IndexTTS2Provider(ProviderBase):
             "config_exists": config_path.exists(),
             "vendor_root": str(self._config.vendor_root),
             "vendor_root_exists": self._config.vendor_root.exists(),
+            "runtime": self._config.runtime,
+            "conda_env": self._config.conda_env,
+            "conda_executable": self._config.conda_executable,
             "loaded": self._model is not None,
         }
 
@@ -71,27 +80,115 @@ class IndexTTS2Provider(ProviderBase):
             raise ValueError("IndexTTS2Provider requires prompt_wav.")
 
         with self._lock:
-            model = self._load_model()
             temp_path = _temp_wav_path()
             try:
-                model.infer(
-                    spk_audio_prompt=prompt_wav,
+                payload = self._build_payload(
                     text=text,
-                    output_path=str(temp_path),
+                    prompt_wav=prompt_wav,
+                    output_path=temp_path,
                     emo_vector=emo_vector,
-                    emo_alpha=self._config.emo_alpha if emo_alpha is None else emo_alpha,
-                    use_emo_text=bool(use_emo_text),
+                    emo_alpha=emo_alpha,
+                    use_emo_text=use_emo_text,
                     emo_text=emo_text,
-                    verbose=False,
-                    max_text_tokens_per_segment=(
-                        self._config.max_text_tokens_per_segment
-                        if max_text_tokens_per_segment is None
-                        else max_text_tokens_per_segment
-                    ),
+                    max_text_tokens_per_segment=max_text_tokens_per_segment,
                 )
+                if self._config.runtime == "in_process" or self._model_loader is not None:
+                    self._infer_in_process(payload)
+                elif self._config.runtime == "subprocess":
+                    self._infer_subprocess(payload)
+                else:
+                    raise ValueError(f"Unsupported IndexTTS2 runtime: {self._config.runtime}")
                 return temp_path.read_bytes(), "audio/wav"
             finally:
                 temp_path.unlink(missing_ok=True)
+
+    def _build_payload(
+        self,
+        *,
+        text: str,
+        prompt_wav: str,
+        output_path: Path,
+        emo_vector: list[float] | None,
+        emo_alpha: float | None,
+        use_emo_text: bool | None,
+        emo_text: str | None,
+        max_text_tokens_per_segment: int | None,
+    ) -> dict[str, object]:
+        return {
+            "model_dir": str(self._config.path),
+            "config_path": str(self._config.path / "config.yaml"),
+            "vendor_root": str(self._config.vendor_root),
+            "device": self._config.device,
+            "use_fp16": self._config.use_fp16,
+            "use_cuda_kernel": self._config.use_cuda_kernel,
+            "prompt_wav": prompt_wav,
+            "text": text,
+            "output_path": str(output_path),
+            "emo_vector": emo_vector,
+            "emo_alpha": self._config.emo_alpha if emo_alpha is None else emo_alpha,
+            "use_emo_text": bool(use_emo_text),
+            "emo_text": emo_text,
+            "max_text_tokens_per_segment": (
+                self._config.max_text_tokens_per_segment
+                if max_text_tokens_per_segment is None
+                else max_text_tokens_per_segment
+            ),
+        }
+
+    def _infer_in_process(self, payload: dict[str, object]) -> None:
+        model = self._load_model()
+        model.infer(
+            spk_audio_prompt=payload["prompt_wav"],
+            text=payload["text"],
+            output_path=payload["output_path"],
+            emo_vector=payload["emo_vector"],
+            emo_alpha=payload["emo_alpha"],
+            use_emo_text=payload["use_emo_text"],
+            emo_text=payload["emo_text"],
+            verbose=False,
+            max_text_tokens_per_segment=payload["max_text_tokens_per_segment"],
+        )
+
+    def _infer_subprocess(self, payload: dict[str, object]) -> None:
+        command = [
+            self._config.conda_executable,
+            "run",
+            "-n",
+            self._config.conda_env,
+            "python",
+            "-m",
+            "serverfactory.providers.indextts2_runner",
+        ]
+        completed = self._command_runner(
+            command,
+            input=json.dumps(payload, ensure_ascii=False),
+            text=True,
+            capture_output=True,
+            timeout=self._config.runner_timeout_seconds,
+            check=False,
+            env=self._runner_env(),
+            cwd=str(_repo_root()),
+        )
+        if completed.returncode != 0:
+            output = (completed.stderr or completed.stdout or "").strip()
+            if len(output) > 4000:
+                output = output[-4000:]
+            raise RuntimeError(
+                f"IndexTTS2 subprocess failed with exit code {completed.returncode}: {output}"
+            )
+
+    def _runner_env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        env["PYTHONPATH"] = _prepend_pythonpath(
+            [str(_repo_root()), str(self._config.vendor_root)],
+            env.get("PYTHONPATH"),
+        )
+        env["PYTHONUNBUFFERED"] = "1"
+        env.setdefault("MPLCONFIGDIR", "/tmp/mpl")
+        env.setdefault("NUMBA_CACHE_DIR", "/tmp/numba-cache")
+        env.setdefault("HF_HUB_OFFLINE", "1")
+        env.setdefault("TRANSFORMERS_OFFLINE", "1")
+        return env
 
     def _load_model(self) -> Any:
         if self._model is None:
@@ -120,3 +217,14 @@ def _temp_wav_path() -> Path:
     handle = tempfile.NamedTemporaryFile(prefix="serverfactory-indextts2-", suffix=".wav", delete=False)
     handle.close()
     return Path(handle.name)
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _prepend_pythonpath(paths: list[str], existing: str | None) -> str:
+    parts = [path for path in paths if path]
+    if existing:
+        parts.append(existing)
+    return os.pathsep.join(parts)

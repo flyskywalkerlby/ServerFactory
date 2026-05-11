@@ -7,6 +7,7 @@ ServerFactory is a local model API gateway. The first target is audio:
 - faster-whisper large-v3 ASR from `/mnt/d/Models/ASR/faster-whisper-large-v3`
 
 The service is designed to run locally by default and can be exposed to other machines through SSH tunneling or by binding to a LAN interface with bearer-token auth enabled.
+IndexTTS2 runs through the existing `indextts` conda environment by default, so its dependency versions stay isolated from the main API process.
 
 ## Development
 

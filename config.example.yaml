@@ -26,5 +26,9 @@ models:
     device: cuda:0
     use_fp16: false
     use_cuda_kernel: false
+    runtime: subprocess
+    conda_env: indextts
+    conda_executable: conda
+    runner_timeout_seconds: 900
     emo_alpha: 0.55
     max_text_tokens_per_segment: 120
