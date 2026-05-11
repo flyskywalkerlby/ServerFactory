@@ -1,0 +1,19 @@
+host: 127.0.0.1
+port: 8000
+api_token: null
+
+models:
+  voxcpm2_tts:
+    path: /mnt/d/Models/TTS/VoxCPM2
+    device: cuda
+    load_denoiser: false
+    optimize: false
+    cfg_value: 2.0
+    inference_timesteps: 10
+  faster_whisper_large_v3:
+    path: /mnt/d/Models/ASR/faster-whisper-large-v3
+    device: cuda
+    compute_type: float16
+    language: zh
+    beam_size: 5
+    vad_filter: true

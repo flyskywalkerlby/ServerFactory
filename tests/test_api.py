@@ -96,6 +96,15 @@ def test_speech_endpoint_returns_wav_bytes() -> None:
     assert response.content == b"wav:dao:1.5"
 
 
+def test_model_health_returns_provider_health() -> None:
+    client = make_client()
+
+    response = client.get("/v1/models/fake-tts/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"model": "fake-tts", "health": {"ok": True}}
+
+
 def test_transcriptions_endpoint_returns_segments() -> None:
     client = make_client()
 

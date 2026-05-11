@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI
+
+from serverfactory.api import create_app
+from serverfactory.config import Settings, load_config
+from serverfactory.providers.faster_whisper import FasterWhisperProvider
+from serverfactory.providers.voxcpm2 import VoxCPM2Provider
+from serverfactory.registry import ModelRegistry
+
+
+def load_settings_from_env() -> Settings:
+    config_path = os.getenv("SERVERFACTORY_CONFIG")
+    return load_config(Path(config_path)) if config_path else load_config(None)
+
+
+def build_default_registry(settings: Settings) -> ModelRegistry:
+    registry = ModelRegistry()
+    registry.register(FasterWhisperProvider(settings.models.faster_whisper_large_v3))
+    registry.register(VoxCPM2Provider(settings.models.voxcpm2_tts))
+    return registry
+
+
+def create_default_app(settings: Settings | None = None) -> FastAPI:
+    resolved_settings = settings or load_settings_from_env()
+    return create_app(resolved_settings, build_default_registry(resolved_settings))
+
+
+app = create_default_app()
+
+
+def main() -> None:
+    settings = load_settings_from_env()
+    uvicorn.run(create_default_app(settings), host=settings.host, port=settings.port)
+
+
+if __name__ == "__main__":
+    main()

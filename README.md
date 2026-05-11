@@ -13,3 +13,52 @@ The service is designed to run locally by default and can be exposed to other ma
 python -m pip install -e ".[dev]"
 python -m pytest -v
 ```
+
+## Run
+
+Default local-only binding:
+
+```bash
+uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
+```
+
+Custom config:
+
+```bash
+SERVERFACTORY_CONFIG=config.example.yaml python -m serverfactory.main
+```
+
+SSH tunnel from another machine:
+
+```bash
+ssh -L 8000:127.0.0.1:8000 user@server
+curl http://127.0.0.1:8000/health
+```
+
+LAN binding should set `host: 0.0.0.0` and a non-empty `api_token` in config.
+
+## API
+
+List models:
+
+```bash
+curl http://127.0.0.1:8000/v1/models
+```
+
+TTS:
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"voxcpm2-tts","input":"到！这是 ServerFactory 的语音合成测试。"}' \
+  --output tts.wav
+```
+
+ASR:
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -F model=faster-whisper-large-v3 \
+  -F language=zh \
+  -F file=@sample.wav
+```
