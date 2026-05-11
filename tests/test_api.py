@@ -5,7 +5,7 @@ from dataclasses import replace
 from fastapi.testclient import TestClient
 
 from serverfactory.api import create_app
-from serverfactory.config import Settings
+from serverfactory.config import DEFAULT_API_TOKEN, Settings
 from serverfactory.providers.base import ModelMetadata, ProviderBase
 from serverfactory.registry import ModelRegistry
 
@@ -53,12 +53,15 @@ def make_client(settings: Settings | None = None) -> TestClient:
     return TestClient(create_app(settings or Settings(), registry))
 
 
+AUTH_HEADERS = {"Authorization": f"Bearer {DEFAULT_API_TOKEN}"}
+
+
 def test_health_and_models() -> None:
     client = make_client()
 
     assert client.get("/health").json() == {"status": "ok"}
 
-    response = client.get("/v1/models")
+    response = client.get("/v1/models", headers=AUTH_HEADERS)
 
     assert response.status_code == 200
     assert response.json()["data"] == [
@@ -89,6 +92,7 @@ def test_speech_endpoint_returns_wav_bytes() -> None:
     response = client.post(
         "/v1/audio/speech",
         json={"model": "fake-tts", "input": "dao", "cfg_value": 1.5},
+        headers=AUTH_HEADERS,
     )
 
     assert response.status_code == 200
@@ -99,7 +103,7 @@ def test_speech_endpoint_returns_wav_bytes() -> None:
 def test_model_health_returns_provider_health() -> None:
     client = make_client()
 
-    response = client.get("/v1/models/fake-tts/health")
+    response = client.get("/v1/models/fake-tts/health", headers=AUTH_HEADERS)
 
     assert response.status_code == 200
     assert response.json() == {"model": "fake-tts", "health": {"ok": True}}
@@ -112,6 +116,7 @@ def test_transcriptions_endpoint_returns_segments() -> None:
         "/v1/audio/transcriptions",
         data={"model": "fake-asr", "language": "en"},
         files={"file": ("sample.wav", b"fake-audio", "audio/wav")},
+        headers=AUTH_HEADERS,
     )
 
     assert response.status_code == 200
@@ -126,7 +131,11 @@ def test_transcriptions_endpoint_returns_segments() -> None:
 def test_unknown_model_returns_structured_404() -> None:
     client = make_client()
 
-    response = client.post("/v1/audio/speech", json={"model": "missing", "input": "dao"})
+    response = client.post(
+        "/v1/audio/speech",
+        json={"model": "missing", "input": "dao"},
+        headers=AUTH_HEADERS,
+    )
 
     assert response.status_code == 404
     assert response.json() == {

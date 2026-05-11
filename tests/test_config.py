@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from serverfactory.config import load_config
+from serverfactory.config import DEFAULT_API_TOKEN, load_config
 
 
 def test_default_config_targets_known_local_audio_models() -> None:
@@ -8,7 +8,7 @@ def test_default_config_targets_known_local_audio_models() -> None:
 
     assert settings.host == "127.0.0.1"
     assert settings.port == 8000
-    assert settings.api_token is None
+    assert settings.api_token == DEFAULT_API_TOKEN
     assert settings.models.voxcpm2_tts.path == Path("/mnt/d/Models/TTS/VoxCPM2")
     assert settings.models.faster_whisper_large_v3.path == Path(
         "/mnt/d/Models/ASR/faster-whisper-large-v3"

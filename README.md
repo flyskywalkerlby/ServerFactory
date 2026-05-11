@@ -28,12 +28,14 @@ Custom config:
 SERVERFACTORY_CONFIG=config.example.yaml python -m serverfactory.main
 ```
 
-Token auth:
+Token auth uses the built-in default token `serverfactory-token`:
 
 ```bash
-SERVERFACTORY_API_TOKEN='change-this-token' uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
-curl -H 'Authorization: Bearer change-this-token' http://127.0.0.1:8000/v1/models
+uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
+curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8000/v1/models
 ```
+
+Copyable downstream client: [clients/python/serverfactory_client.py](clients/python/serverfactory_client.py)
 
 SSH tunnel from another machine:
 
@@ -51,13 +53,14 @@ LAN binding should set `host: 0.0.0.0` and a non-empty `api_token` in config.
 List models:
 
 ```bash
-curl http://127.0.0.1:8000/v1/models
+curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8000/v1/models
 ```
 
 TTS:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+  -H 'Authorization: Bearer serverfactory-token' \
   -H 'Content-Type: application/json' \
   -d '{"model":"voxcpm2-tts","input":"到！这是 ServerFactory 的语音合成测试。"}' \
   --output tts.wav
@@ -67,6 +70,7 @@ ASR:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -H 'Authorization: Bearer serverfactory-token' \
   -F model=faster-whisper-large-v3 \
   -F language=zh \
   -F file=@sample.wav

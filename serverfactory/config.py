@@ -7,6 +7,9 @@ from typing import Any
 import yaml
 
 
+DEFAULT_API_TOKEN = "serverfactory-token"
+
+
 @dataclass(frozen=True)
 class VoxCPM2Config:
     path: Path = Path("/mnt/d/Models/TTS/VoxCPM2")
@@ -37,7 +40,7 @@ class ModelsConfig:
 class Settings:
     host: str = "127.0.0.1"
     port: int = 8000
-    api_token: str | None = None
+    api_token: str | None = DEFAULT_API_TOKEN
     models: ModelsConfig = field(default_factory=ModelsConfig)
 
 
