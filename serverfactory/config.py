@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+@dataclass(frozen=True)
+class VoxCPM2Config:
+    path: Path = Path("/mnt/d/Models/TTS/VoxCPM2")
+    device: str = "cuda"
+    load_denoiser: bool = False
+    optimize: bool = False
+    cfg_value: float = 2.0
+    inference_timesteps: int = 10
+
+
+@dataclass(frozen=True)
+class FasterWhisperConfig:
+    path: Path = Path("/mnt/d/Models/ASR/faster-whisper-large-v3")
+    device: str = "cuda"
+    compute_type: str = "float16"
+    language: str | None = "zh"
+    beam_size: int = 5
+    vad_filter: bool = True
+
+
+@dataclass(frozen=True)
+class ModelsConfig:
+    voxcpm2_tts: VoxCPM2Config = field(default_factory=VoxCPM2Config)
+    faster_whisper_large_v3: FasterWhisperConfig = field(default_factory=FasterWhisperConfig)
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str = "127.0.0.1"
+    port: int = 8000
+    api_token: str | None = None
+    models: ModelsConfig = field(default_factory=ModelsConfig)
+
+
+def load_config(path: Path | str | None) -> Settings:
+    settings = Settings()
+    if path is None:
+        return settings
+
+    config_path = Path(path)
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    if not isinstance(raw, dict):
+        raise ValueError("Config file must contain a YAML mapping.")
+    return _apply_settings(settings, raw)
+
+
+def _apply_settings(settings: Settings, raw: dict[str, Any]) -> Settings:
+    models_raw = raw.get("models") or {}
+    if not isinstance(models_raw, dict):
+        raise ValueError("Config field 'models' must be a mapping.")
+
+    return replace(
+        settings,
+        host=str(raw.get("host", settings.host)),
+        port=int(raw.get("port", settings.port)),
+        api_token=raw.get("api_token", settings.api_token),
+        models=replace(
+            settings.models,
+            voxcpm2_tts=_apply_voxcpm2(
+                settings.models.voxcpm2_tts,
+                _mapping(models_raw.get("voxcpm2_tts") or {}, "models.voxcpm2_tts"),
+            ),
+            faster_whisper_large_v3=_apply_faster_whisper(
+                settings.models.faster_whisper_large_v3,
+                _mapping(
+                    models_raw.get("faster_whisper_large_v3") or {},
+                    "models.faster_whisper_large_v3",
+                ),
+            ),
+        ),
+    )
+
+
+def _apply_voxcpm2(config: VoxCPM2Config, raw: dict[str, Any]) -> VoxCPM2Config:
+    return replace(
+        config,
+        path=Path(raw.get("path", config.path)),
+        device=str(raw.get("device", config.device)),
+        load_denoiser=bool(raw.get("load_denoiser", config.load_denoiser)),
+        optimize=bool(raw.get("optimize", config.optimize)),
+        cfg_value=float(raw.get("cfg_value", config.cfg_value)),
+        inference_timesteps=int(raw.get("inference_timesteps", config.inference_timesteps)),
+    )
+
+
+def _apply_faster_whisper(config: FasterWhisperConfig, raw: dict[str, Any]) -> FasterWhisperConfig:
+    language = raw.get("language", config.language)
+    if language is not None:
+        language = str(language)
+
+    return replace(
+        config,
+        path=Path(raw.get("path", config.path)),
+        device=str(raw.get("device", config.device)),
+        compute_type=str(raw.get("compute_type", config.compute_type)),
+        language=language,
+        beam_size=int(raw.get("beam_size", config.beam_size)),
+        vad_filter=bool(raw.get("vad_filter", config.vad_filter)),
+    )
+
+
+def _mapping(value: Any, field_name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"Config field '{field_name}' must be a mapping.")
+    return value

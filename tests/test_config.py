@@ -1,0 +1,56 @@
+from pathlib import Path
+
+from serverfactory.config import load_config
+
+
+def test_default_config_targets_known_local_audio_models() -> None:
+    settings = load_config(None)
+
+    assert settings.host == "127.0.0.1"
+    assert settings.port == 8000
+    assert settings.api_token is None
+    assert settings.models.voxcpm2_tts.path == Path("/mnt/d/Models/TTS/VoxCPM2")
+    assert settings.models.faster_whisper_large_v3.path == Path(
+        "/mnt/d/Models/ASR/faster-whisper-large-v3"
+    )
+    assert settings.models.faster_whisper_large_v3.device == "cuda"
+    assert settings.models.faster_whisper_large_v3.compute_type == "float16"
+
+
+def test_config_can_be_overridden_from_yaml(tmp_path: Path) -> None:
+    config_path = tmp_path / "serverfactory.yaml"
+    config_path.write_text(
+        """
+host: 0.0.0.0
+port: 9010
+api_token: local-secret
+models:
+  voxcpm2_tts:
+    path: /models/tts
+    device: cpu
+    load_denoiser: true
+    optimize: false
+  faster_whisper_large_v3:
+    path: /models/asr
+    device: cpu
+    compute_type: int8
+    language: en
+    beam_size: 3
+""",
+        encoding="utf-8",
+    )
+
+    settings = load_config(config_path)
+
+    assert settings.host == "0.0.0.0"
+    assert settings.port == 9010
+    assert settings.api_token == "local-secret"
+    assert settings.models.voxcpm2_tts.path == Path("/models/tts")
+    assert settings.models.voxcpm2_tts.device == "cpu"
+    assert settings.models.voxcpm2_tts.load_denoiser is True
+    assert settings.models.voxcpm2_tts.optimize is False
+    assert settings.models.faster_whisper_large_v3.path == Path("/models/asr")
+    assert settings.models.faster_whisper_large_v3.device == "cpu"
+    assert settings.models.faster_whisper_large_v3.compute_type == "int8"
+    assert settings.models.faster_whisper_large_v3.language == "en"
+    assert settings.models.faster_whisper_large_v3.beam_size == 3
