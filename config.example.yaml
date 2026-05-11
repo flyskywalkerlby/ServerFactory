@@ -1,5 +1,8 @@
+# Local-only binding. Use 0.0.0.0 only when exposing to LAN.
 host: 127.0.0.1
 port: 8000
+
+# null disables auth. Set a strong token before binding to 0.0.0.0.
 api_token: null
 
 models:

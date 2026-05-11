@@ -24,14 +24,21 @@ http://服务端IP:8000
 
 ## 2. 鉴权
 
-当前默认配置没有开启鉴权。  
-如果服务端配置了 `api_token`，调用 `/v1/...` 接口时必须带请求头：
+当前默认配置可以不开启鉴权，但正式给下游使用时建议开启 token。
+如果服务端配置了 `api_token` 或启动时设置了 `SERVERFACTORY_API_TOKEN`，调用 `/v1/...` 接口时必须带请求头：
 
 ```text
 Authorization: Bearer 服务端提供的TOKEN
 ```
 
 `/health` 不需要鉴权。
+
+curl 请求示例：
+
+```bash
+curl -H 'Authorization: Bearer 服务端提供的TOKEN' \
+  http://127.0.0.1:8000/v1/models
+```
 
 ## 3. 接口总览
 
@@ -147,6 +154,27 @@ GET /v1/models
 *.wav
 ```
 
+### curl 示例
+
+不开启 token 时：
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"voxcpm2-tts","input":"到！这是 ServerFactory 的本地语音合成测试。"}' \
+  --output tts.wav
+```
+
+开启 token 时：
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+  -H 'Authorization: Bearer 服务端提供的TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"voxcpm2-tts","input":"到！这是 ServerFactory 的本地语音合成测试。"}' \
+  --output tts.wav
+```
+
 ## 7. 语音转文字 ASR
 
 ### 基本信息
@@ -202,6 +230,27 @@ beam_size = 5
     }
   ]
 }
+```
+
+### curl 示例
+
+不开启 token 时：
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -F model=faster-whisper-large-v3 \
+  -F language=zh \
+  -F file=@sample.wav
+```
+
+开启 token 时：
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -H 'Authorization: Bearer 服务端提供的TOKEN' \
+  -F model=faster-whisper-large-v3 \
+  -F language=zh \
+  -F file=@sample.wav
 ```
 
 ### 返回字段说明

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import uvicorn
@@ -15,7 +16,11 @@ from serverfactory.registry import ModelRegistry
 
 def load_settings_from_env() -> Settings:
     config_path = os.getenv("SERVERFACTORY_CONFIG")
-    return load_config(Path(config_path)) if config_path else load_config(None)
+    settings = load_config(Path(config_path)) if config_path else load_config(None)
+    api_token = os.getenv("SERVERFACTORY_API_TOKEN")
+    if api_token:
+        settings = replace(settings, api_token=api_token)
+    return settings
 
 
 def build_default_registry(settings: Settings) -> ModelRegistry:

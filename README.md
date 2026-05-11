@@ -28,6 +28,13 @@ Custom config:
 SERVERFACTORY_CONFIG=config.example.yaml python -m serverfactory.main
 ```
 
+Token auth:
+
+```bash
+SERVERFACTORY_API_TOKEN='change-this-token' uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
+curl -H 'Authorization: Bearer change-this-token' http://127.0.0.1:8000/v1/models
+```
+
 SSH tunnel from another machine:
 
 ```bash
