@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+from dataclasses import replace
+
+from fastapi.testclient import TestClient
+
+from serverfactory.api import create_app
+from serverfactory.config import Settings
+from serverfactory.providers.base import ModelMetadata, ProviderBase
+from serverfactory.registry import ModelRegistry
+
+
+class FakeTTSProvider(ProviderBase):
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(
+            id="fake-tts",
+            modality="tts",
+            backend="fake",
+            loaded=True,
+            defaults={"response_format": "wav"},
+        )
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def synthesize(self, text: str, **kwargs: object) -> tuple[bytes, str]:
+        return f"wav:{text}:{kwargs.get('cfg_value')}".encode(), "audio/wav"
+
+
+class FakeASRProvider(ProviderBase):
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(id="fake-asr", modality="asr", backend="fake", loaded=True)
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def transcribe(self, audio_path: str, **kwargs: object) -> dict[str, object]:
+        assert audio_path
+        return {
+            "text": f"transcribed:{kwargs.get('language')}",
+            "language": kwargs.get("language"),
+            "duration": 1.25,
+            "segments": [{"id": 1, "start": 0.0, "end": 1.25, "text": "hello"}],
+        }
+
+
+def make_client(settings: Settings | None = None) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(FakeTTSProvider())
+    registry.register(FakeASRProvider())
+    return TestClient(create_app(settings or Settings(), registry))
+
+
+def test_health_and_models() -> None:
+    client = make_client()
+
+    assert client.get("/health").json() == {"status": "ok"}
+
+    response = client.get("/v1/models")
+
+    assert response.status_code == 200
+    assert response.json()["data"] == [
+        {
+            "id": "fake-asr",
+            "object": "model",
+            "modality": "asr",
+            "backend": "fake",
+            "loaded": True,
+            "description": None,
+            "defaults": {},
+        },
+        {
+            "id": "fake-tts",
+            "object": "model",
+            "modality": "tts",
+            "backend": "fake",
+            "loaded": True,
+            "description": None,
+            "defaults": {"response_format": "wav"},
+        },
+    ]
+
+
+def test_speech_endpoint_returns_wav_bytes() -> None:
+    client = make_client()
+
+    response = client.post(
+        "/v1/audio/speech",
+        json={"model": "fake-tts", "input": "dao", "cfg_value": 1.5},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    assert response.content == b"wav:dao:1.5"
+
+
+def test_transcriptions_endpoint_returns_segments() -> None:
+    client = make_client()
+
+    response = client.post(
+        "/v1/audio/transcriptions",
+        data={"model": "fake-asr", "language": "en"},
+        files={"file": ("sample.wav", b"fake-audio", "audio/wav")},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "text": "transcribed:en",
+        "language": "en",
+        "duration": 1.25,
+        "segments": [{"id": 1, "start": 0.0, "end": 1.25, "text": "hello"}],
+    }
+
+
+def test_unknown_model_returns_structured_404() -> None:
+    client = make_client()
+
+    response = client.post("/v1/audio/speech", json={"model": "missing", "input": "dao"})
+
+    assert response.status_code == 404
+    assert response.json() == {
+        "error": {"type": "unknown_model", "message": "Unknown model: missing"}
+    }
+
+
+def test_bearer_token_auth_when_configured() -> None:
+    client = make_client(replace(Settings(), api_token="secret"))
+
+    denied = client.get("/v1/models")
+    allowed = client.get("/v1/models", headers={"Authorization": "Bearer secret"})
+
+    assert denied.status_code == 401
+    assert denied.json()["error"]["type"] == "unauthorized"
+    assert allowed.status_code == 200

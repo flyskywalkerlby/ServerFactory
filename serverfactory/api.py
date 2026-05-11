@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+import os
+import tempfile
+from dataclasses import asdict
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, File, Form, Header, UploadFile
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+
+from serverfactory.auth import UnauthorizedError, check_bearer_token
+from serverfactory.config import Settings
+from serverfactory.providers.base import ModelMetadata, ProviderBase
+from serverfactory.registry import ModelRegistry, UnknownModelError
+
+
+class SpeechRequest(BaseModel):
+    model: str
+    input: str = Field(min_length=1)
+    voice: str | None = None
+    response_format: str = "wav"
+    cfg_value: float | None = None
+    inference_timesteps: int | None = None
+
+
+class APIError(Exception):
+    def __init__(self, status_code: int, error_type: str, message: str) -> None:
+        self.status_code = status_code
+        self.error_type = error_type
+        self.message = message
+
+
+def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
+    app = FastAPI(title="ServerFactory")
+
+    async def require_auth(authorization: Annotated[str | None, Header()] = None) -> None:
+        check_bearer_token(settings, authorization)
+
+    @app.exception_handler(APIError)
+    async def handle_api_error(_: object, exc: APIError) -> JSONResponse:
+        return _error_response(exc.status_code, exc.error_type, exc.message)
+
+    @app.exception_handler(UnknownModelError)
+    async def handle_unknown_model(_: object, exc: UnknownModelError) -> JSONResponse:
+        return _error_response(404, "unknown_model", f"Unknown model: {exc.model_id}")
+
+    @app.exception_handler(UnauthorizedError)
+    async def handle_unauthorized(_: object, exc: UnauthorizedError) -> JSONResponse:
+        return _error_response(401, "unauthorized", str(exc))
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/v1/models", dependencies=[Depends(require_auth)])
+    async def list_models() -> dict[str, object]:
+        return {
+            "object": "list",
+            "data": [_model_payload(model) for model in registry.list_models()],
+        }
+
+    @app.post("/v1/audio/speech", dependencies=[Depends(require_auth)])
+    async def speech(request: SpeechRequest) -> Response:
+        provider = _provider_for(registry, request.model, "tts")
+        synthesize = getattr(provider, "synthesize", None)
+        if synthesize is None:
+            raise APIError(400, "unsupported_model", f"Model '{request.model}' does not support TTS.")
+
+        audio, media_type = synthesize(
+            request.input,
+            voice=request.voice,
+            response_format=request.response_format,
+            cfg_value=request.cfg_value,
+            inference_timesteps=request.inference_timesteps,
+        )
+        return Response(content=audio, media_type=media_type)
+
+    @app.post("/v1/audio/transcriptions", dependencies=[Depends(require_auth)])
+    async def transcriptions(
+        file: Annotated[UploadFile, File()],
+        model: Annotated[str, Form()],
+        language: Annotated[str | None, Form()] = None,
+        beam_size: Annotated[int | None, Form()] = None,
+    ) -> JSONResponse:
+        provider = _provider_for(registry, model, "asr")
+        transcribe = getattr(provider, "transcribe", None)
+        if transcribe is None:
+            raise APIError(400, "unsupported_model", f"Model '{model}' does not support ASR.")
+
+        suffix = Path(file.filename or "audio").suffix
+        temp_path = _write_upload_to_temp(await file.read(), suffix)
+        try:
+            payload = transcribe(str(temp_path), language=language, beam_size=beam_size)
+        finally:
+            temp_path.unlink(missing_ok=True)
+        return JSONResponse(payload)
+
+    return app
+
+
+def _provider_for(registry: ModelRegistry, model_id: str, modality: str) -> ProviderBase:
+    provider = registry.get(model_id)
+    if provider.metadata.modality != modality:
+        raise APIError(
+            400,
+            "wrong_modality",
+            f"Model '{model_id}' has modality '{provider.metadata.modality}', not '{modality}'.",
+        )
+    return provider
+
+
+def _model_payload(metadata: ModelMetadata) -> dict[str, Any]:
+    payload = asdict(metadata)
+    payload["object"] = "model"
+    return {
+        "id": payload["id"],
+        "object": payload["object"],
+        "modality": payload["modality"],
+        "backend": payload["backend"],
+        "loaded": payload["loaded"],
+        "description": payload["description"],
+        "defaults": payload["defaults"],
+    }
+
+
+def _error_response(status_code: int, error_type: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"type": error_type, "message": message}},
+    )
+
+
+def _write_upload_to_temp(data: bytes, suffix: str) -> Path:
+    fd, name = tempfile.mkstemp(prefix="serverfactory-", suffix=suffix)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+    return Path(name)
