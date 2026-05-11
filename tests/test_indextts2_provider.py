@@ -125,6 +125,7 @@ def test_indextts2_provider_runs_default_subprocess_runtime(tmp_path: Path) -> N
     assert call["command"] == [
         "/opt/conda/bin/conda",
         "run",
+        "--no-capture-output",
         "-n",
         "indextts-test",
         "python",

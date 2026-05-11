@@ -153,6 +153,7 @@ class IndexTTS2Provider(ProviderBase):
         command = [
             self._config.conda_executable,
             "run",
+            "--no-capture-output",
             "-n",
             self._config.conda_env,
             "python",
