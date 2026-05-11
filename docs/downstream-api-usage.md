@@ -47,13 +47,14 @@ curl -H 'Authorization: Bearer serverfactory-token' \
 
 ## 3. 直接可用 Client
 
-Client 按模型拆分，一个模型一个文件。当前 VoxCPM2 的 client 是：
+Client 按模型拆分，一个模型一个文件。当前可直接复制使用的 client 是：
 
 ```text
 clients/voxcpm2-tts.py
+clients/indextts2.py
 ```
 
-下游复制这个单文件后，直接传参使用：
+VoxCPM2 直接传文本：
 
 ```bash
 python voxcpm2-tts.py \
@@ -75,6 +76,16 @@ python voxcpm2-tts.py \
 
 ```bash
 --token serverfactory-token
+```
+
+IndexTTS2 需要额外传一个参考音频路径 `prompt_wav`。这个路径是服务端机器能访问到的路径：
+
+```bash
+python indextts2.py \
+  --base-url http://127.0.0.1:8000 \
+  --text '到！这是 IndexTTS2 语音合成测试。' \
+  --prompt-wav /path/to/reference.wav \
+  --output indextts2.wav
 ```
 
 ## 4. 接口总览
@@ -130,6 +141,13 @@ GET /v1/models
       "modality": "tts",
       "backend": "voxcpm",
       "loaded": false
+    },
+    {
+      "id": "indextts2",
+      "object": "model",
+      "modality": "tts",
+      "backend": "indextts2",
+      "loaded": false
     }
   ]
 }
@@ -147,9 +165,9 @@ GET /v1/models
 | 路径 | `/v1/audio/speech` |
 | Content-Type | `application/json` |
 | 返回类型 | `audio/wav` |
-| 当前模型 | `voxcpm2-tts` |
+| 当前模型 | `voxcpm2-tts`、`indextts2` |
 
-### 参数
+### VoxCPM2 参数
 
 | 参数 | 必填 | 类型 | 默认值 | 说明 |
 |---|---:|---|---|---|
@@ -160,7 +178,21 @@ GET /v1/models
 | `inference_timesteps` | 否 | integer | `10` | 推理步数，越高通常越慢 |
 | `voice` | 否 | string | `null` | 预留参数，当前 VoxCPM2 本地 provider 不使用 |
 
-### 最小请求体
+### IndexTTS2 参数
+
+| 参数 | 必填 | 类型 | 默认值 | 说明 |
+|---|---:|---|---|---|
+| `model` | 是 | string | 无 | 固定传 `indextts2` |
+| `input` | 是 | string | 无 | 要合成的文本 |
+| `response_format` | 否 | string | `wav` | 当前只支持 `wav` |
+| `prompt_wav` | 是 | string | 无 | 参考说话人音频路径，必须是服务端机器可访问的路径 |
+| `emo_vector` | 否 | number[] | `null` | 8 个数字的情绪向量，例如 `[0,0,0,0,0,0,0,0.9]` |
+| `emo_alpha` | 否 | number | `0.55` | 情绪控制强度，建议先用默认值 |
+| `use_emo_text` | 否 | boolean | `false` | 是否启用情绪文本控制 |
+| `emo_text` | 否 | string | `null` | 情绪文本，例如 `请开心地说。` |
+| `max_text_tokens_per_segment` | 否 | integer | `120` | 每段最大文本 token 数，长文本时可调 |
+
+### VoxCPM2 最小请求体
 
 ```json
 {
@@ -169,7 +201,7 @@ GET /v1/models
 }
 ```
 
-### 带参数请求体
+### VoxCPM2 带参数请求体
 
 ```json
 {
@@ -178,6 +210,32 @@ GET /v1/models
   "response_format": "wav",
   "cfg_value": 2.0,
   "inference_timesteps": 10
+}
+```
+
+### IndexTTS2 最小请求体
+
+```json
+{
+  "model": "indextts2",
+  "input": "到！这是 ServerFactory 的 IndexTTS2 语音合成测试。",
+  "prompt_wav": "/path/to/reference.wav"
+}
+```
+
+### IndexTTS2 带参数请求体
+
+```json
+{
+  "model": "indextts2",
+  "input": "到！这是 ServerFactory 的 IndexTTS2 语音合成测试。",
+  "response_format": "wav",
+  "prompt_wav": "/path/to/reference.wav",
+  "emo_vector": [0, 0, 0, 0, 0, 0, 0, 0.9],
+  "emo_alpha": 0.7,
+  "use_emo_text": true,
+  "emo_text": "请开心地说。",
+  "max_text_tokens_per_segment": 120
 }
 ```
 
@@ -191,7 +249,7 @@ GET /v1/models
 *.wav
 ```
 
-### curl 示例
+### VoxCPM2 curl 示例
 
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/audio/speech \
@@ -199,6 +257,16 @@ curl -X POST http://127.0.0.1:8000/v1/audio/speech \
   -H 'Content-Type: application/json' \
   -d '{"model":"voxcpm2-tts","input":"到！这是 ServerFactory 的本地语音合成测试。"}' \
   --output tts.wav
+```
+
+### IndexTTS2 curl 示例
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+  -H 'Authorization: Bearer serverfactory-token' \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"indextts2","input":"到！这是 ServerFactory 的 IndexTTS2 语音合成测试。","prompt_wav":"/path/to/reference.wav"}' \
+  --output indextts2.wav
 ```
 
 ## 8. 语音转文字 ASR
@@ -294,6 +362,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 
 ```text
 GET /v1/models/voxcpm2-tts/health
+GET /v1/models/indextts2/health
 GET /v1/models/faster-whisper-large-v3/health
 ```
 
