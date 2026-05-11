@@ -45,34 +45,36 @@ curl -H 'Authorization: Bearer serverfactory-token' \
   http://127.0.0.1:8000/v1/models
 ```
 
-## 3. 直接可用 Python Client
+## 3. 直接可用 Client
 
-仓库内提供了可直接复制的下游 client：
+Client 按模型拆分，一个模型一个文件。当前 VoxCPM2 的 client 是：
 
 ```text
-clients/python/serverfactory_client.py
+clients/voxcpm2-tts.py
 ```
 
-下游复制这个文件后，按下面方式使用：
+下游复制这个单文件后，直接传参使用：
 
-```python
-from serverfactory_client import ServerFactoryClient
-
-client = ServerFactoryClient(base_url="http://127.0.0.1:8000")
-
-print(client.health())
-print(client.models())
-
-client.tts("到！这是语音合成测试。", "tts.wav")
-
-result = client.asr("tts.wav", language="zh")
-print(result["text"])
+```bash
+python voxcpm2-tts.py \
+  --base-url http://127.0.0.1:8000 \
+  --text '到！这是语音合成测试。' \
+  --output tts.wav
 ```
 
 如果服务在其他机器上，把 `base_url` 改成服务端 IP：
 
-```python
-client = ServerFactoryClient(base_url="http://192.168.1.10:8000")
+```bash
+python voxcpm2-tts.py \
+  --base-url http://192.168.1.10:8000 \
+  --text '到！这是语音合成测试。' \
+  --output tts.wav
+```
+
+默认 token 已写在 client 内部，一般不需要传。需要覆盖时再加：
+
+```bash
+--token serverfactory-token
 ```
 
 ## 4. 接口总览

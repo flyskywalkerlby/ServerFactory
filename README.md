@@ -35,7 +35,7 @@ uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
 curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8000/v1/models
 ```
 
-Copyable downstream client: [clients/python/serverfactory_client.py](clients/python/serverfactory_client.py)
+Copyable downstream client for VoxCPM2: [clients/voxcpm2-tts.py](clients/voxcpm2-tts.py)
 
 SSH tunnel from another machine:
 
@@ -59,10 +59,9 @@ curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8000/v1/mod
 TTS:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/audio/speech \
-  -H 'Authorization: Bearer serverfactory-token' \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"voxcpm2-tts","input":"到！这是 ServerFactory 的语音合成测试。"}' \
+python clients/voxcpm2-tts.py \
+  --base-url http://127.0.0.1:8000 \
+  --text '到！这是 ServerFactory 的语音合成测试。' \
   --output tts.wav
 ```
 
