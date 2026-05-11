@@ -15,6 +15,15 @@ def test_default_config_targets_known_local_audio_models() -> None:
     )
     assert settings.models.faster_whisper_large_v3.device == "cuda"
     assert settings.models.faster_whisper_large_v3.compute_type == "float16"
+    assert settings.models.indextts2.path == Path("/mnt/d/Novel2Anime/models/TTS/IndexTTS-2")
+    assert settings.models.indextts2.vendor_root == Path(
+        "/home/lby/GitHub/NovelToAnime/server/tts/index_tts/vendor/index_tts"
+    )
+    assert settings.models.indextts2.device == "cuda:0"
+    assert settings.models.indextts2.use_fp16 is False
+    assert settings.models.indextts2.use_cuda_kernel is False
+    assert settings.models.indextts2.emo_alpha == 0.55
+    assert settings.models.indextts2.max_text_tokens_per_segment == 120
 
 
 def test_config_can_be_overridden_from_yaml(tmp_path: Path) -> None:
@@ -36,6 +45,14 @@ models:
     compute_type: int8
     language: en
     beam_size: 3
+  indextts2:
+    path: /models/indextts2
+    vendor_root: /vendor/index_tts
+    device: cpu
+    use_fp16: true
+    use_cuda_kernel: true
+    emo_alpha: 0.7
+    max_text_tokens_per_segment: 88
 """,
         encoding="utf-8",
     )
@@ -54,3 +71,10 @@ models:
     assert settings.models.faster_whisper_large_v3.compute_type == "int8"
     assert settings.models.faster_whisper_large_v3.language == "en"
     assert settings.models.faster_whisper_large_v3.beam_size == 3
+    assert settings.models.indextts2.path == Path("/models/indextts2")
+    assert settings.models.indextts2.vendor_root == Path("/vendor/index_tts")
+    assert settings.models.indextts2.device == "cpu"
+    assert settings.models.indextts2.use_fp16 is True
+    assert settings.models.indextts2.use_cuda_kernel is True
+    assert settings.models.indextts2.emo_alpha == 0.7
+    assert settings.models.indextts2.max_text_tokens_per_segment == 88

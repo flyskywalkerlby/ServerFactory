@@ -31,9 +31,21 @@ class FasterWhisperConfig:
 
 
 @dataclass(frozen=True)
+class IndexTTS2Config:
+    path: Path = Path("/mnt/d/Novel2Anime/models/TTS/IndexTTS-2")
+    vendor_root: Path = Path("/home/lby/GitHub/NovelToAnime/server/tts/index_tts/vendor/index_tts")
+    device: str = "cuda:0"
+    use_fp16: bool = False
+    use_cuda_kernel: bool = False
+    emo_alpha: float = 0.55
+    max_text_tokens_per_segment: int = 120
+
+
+@dataclass(frozen=True)
 class ModelsConfig:
     voxcpm2_tts: VoxCPM2Config = field(default_factory=VoxCPM2Config)
     faster_whisper_large_v3: FasterWhisperConfig = field(default_factory=FasterWhisperConfig)
+    indextts2: IndexTTS2Config = field(default_factory=IndexTTS2Config)
 
 
 @dataclass(frozen=True)
@@ -79,6 +91,10 @@ def _apply_settings(settings: Settings, raw: dict[str, Any]) -> Settings:
                     "models.faster_whisper_large_v3",
                 ),
             ),
+            indextts2=_apply_indextts2(
+                settings.models.indextts2,
+                _mapping(models_raw.get("indextts2") or {}, "models.indextts2"),
+            ),
         ),
     )
 
@@ -108,6 +124,21 @@ def _apply_faster_whisper(config: FasterWhisperConfig, raw: dict[str, Any]) -> F
         language=language,
         beam_size=int(raw.get("beam_size", config.beam_size)),
         vad_filter=bool(raw.get("vad_filter", config.vad_filter)),
+    )
+
+
+def _apply_indextts2(config: IndexTTS2Config, raw: dict[str, Any]) -> IndexTTS2Config:
+    return replace(
+        config,
+        path=Path(raw.get("path", config.path)),
+        vendor_root=Path(raw.get("vendor_root", config.vendor_root)),
+        device=str(raw.get("device", config.device)),
+        use_fp16=bool(raw.get("use_fp16", config.use_fp16)),
+        use_cuda_kernel=bool(raw.get("use_cuda_kernel", config.use_cuda_kernel)),
+        emo_alpha=float(raw.get("emo_alpha", config.emo_alpha)),
+        max_text_tokens_per_segment=int(
+            raw.get("max_text_tokens_per_segment", config.max_text_tokens_per_segment)
+        ),
     )
 
 

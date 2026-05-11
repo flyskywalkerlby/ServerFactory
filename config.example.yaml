@@ -20,3 +20,11 @@ models:
     language: zh
     beam_size: 5
     vad_filter: true
+  indextts2:
+    path: /mnt/d/Novel2Anime/models/TTS/IndexTTS-2
+    vendor_root: /home/lby/GitHub/NovelToAnime/server/tts/index_tts/vendor/index_tts
+    device: cuda:0
+    use_fp16: false
+    use_cuda_kernel: false
+    emo_alpha: 0.55
+    max_text_tokens_per_segment: 120
