@@ -23,6 +23,12 @@ class SpeechRequest(BaseModel):
     response_format: str = "wav"
     cfg_value: float | None = None
     inference_timesteps: int | None = None
+    prompt_wav: str | None = None
+    emo_vector: list[float] | None = None
+    emo_alpha: float | None = None
+    use_emo_text: bool | None = None
+    emo_text: str | None = None
+    max_text_tokens_per_segment: int | None = None
 
 
 class APIError(Exception):
@@ -79,6 +85,12 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
             response_format=request.response_format,
             cfg_value=request.cfg_value,
             inference_timesteps=request.inference_timesteps,
+            prompt_wav=request.prompt_wav,
+            emo_vector=request.emo_vector,
+            emo_alpha=request.emo_alpha,
+            use_emo_text=request.use_emo_text,
+            emo_text=request.emo_text,
+            max_text_tokens_per_segment=request.max_text_tokens_per_segment,
         )
         return Response(content=audio, media_type=media_type)
 

@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from serverfactory.api import create_app
 from serverfactory.config import Settings, load_config
 from serverfactory.providers.faster_whisper import FasterWhisperProvider
+from serverfactory.providers.indextts2 import IndexTTS2Provider
 from serverfactory.providers.voxcpm2 import VoxCPM2Provider
 from serverfactory.registry import ModelRegistry
 
@@ -26,6 +27,7 @@ def load_settings_from_env() -> Settings:
 def build_default_registry(settings: Settings) -> ModelRegistry:
     registry = ModelRegistry()
     registry.register(FasterWhisperProvider(settings.models.faster_whisper_large_v3))
+    registry.register(IndexTTS2Provider(settings.models.indextts2))
     registry.register(VoxCPM2Provider(settings.models.voxcpm2_tts))
     return registry
 

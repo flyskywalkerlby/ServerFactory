@@ -11,6 +11,9 @@ from serverfactory.registry import ModelRegistry
 
 
 class FakeTTSProvider(ProviderBase):
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
     @property
     def metadata(self) -> ModelMetadata:
         return ModelMetadata(
@@ -25,6 +28,7 @@ class FakeTTSProvider(ProviderBase):
         return {"ok": True}
 
     def synthesize(self, text: str, **kwargs: object) -> tuple[bytes, str]:
+        self.calls.append({"text": text, **kwargs})
         return f"wav:{text}:{kwargs.get('cfg_value')}".encode(), "audio/wav"
 
 
@@ -51,6 +55,12 @@ def make_client(settings: Settings | None = None) -> TestClient:
     registry.register(FakeTTSProvider())
     registry.register(FakeASRProvider())
     return TestClient(create_app(settings or Settings(), registry))
+
+
+def make_tts_client(provider: FakeTTSProvider) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(provider)
+    return TestClient(create_app(Settings(), registry))
 
 
 AUTH_HEADERS = {"Authorization": f"Bearer {DEFAULT_API_TOKEN}"}
@@ -98,6 +108,34 @@ def test_speech_endpoint_returns_wav_bytes() -> None:
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/wav"
     assert response.content == b"wav:dao:1.5"
+
+
+def test_speech_endpoint_forwards_indextts2_fields() -> None:
+    provider = FakeTTSProvider()
+    client = make_tts_client(provider)
+
+    response = client.post(
+        "/v1/audio/speech",
+        json={
+            "model": "fake-tts",
+            "input": "dao",
+            "prompt_wav": "/tmp/prompt.wav",
+            "emo_vector": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9],
+            "emo_alpha": 0.7,
+            "use_emo_text": True,
+            "emo_text": "请开心地说。",
+            "max_text_tokens_per_segment": 88,
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls[0]["prompt_wav"] == "/tmp/prompt.wav"
+    assert provider.calls[0]["emo_vector"] == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9]
+    assert provider.calls[0]["emo_alpha"] == 0.7
+    assert provider.calls[0]["use_emo_text"] is True
+    assert provider.calls[0]["emo_text"] == "请开心地说。"
+    assert provider.calls[0]["max_text_tokens_per_segment"] == 88
 
 
 def test_model_health_returns_provider_health() -> None:
