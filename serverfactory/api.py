@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import os
 import tempfile
 from dataclasses import asdict
@@ -114,6 +115,29 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
             temp_path.unlink(missing_ok=True)
         return JSONResponse(payload)
 
+    @app.post("/v1/images/segments", dependencies=[Depends(require_auth)])
+    async def image_segments(
+        file: Annotated[UploadFile, File()],
+        model: Annotated[str, Form()],
+        prompt: Annotated[str, Form()],
+        confidence_threshold: Annotated[float | None, Form()] = None,
+    ) -> JSONResponse:
+        provider = _provider_for(registry, model, "vision")
+        segment_image = getattr(provider, "segment_image", None)
+        if segment_image is None:
+            raise APIError(
+                400,
+                "unsupported_model",
+                f"Model '{model}' does not support image segmentation.",
+            )
+
+        payload = segment_image(
+            await file.read(),
+            prompt=prompt,
+            confidence_threshold=confidence_threshold,
+        )
+        return JSONResponse(_image_segments_payload(model, prompt, payload))
+
     return app
 
 
@@ -147,6 +171,23 @@ def _error_response(status_code: int, error_type: str, message: str) -> JSONResp
         status_code=status_code,
         content={"error": {"type": error_type, "message": message}},
     )
+
+
+def _image_segments_payload(model: str, prompt: str, payload: dict[str, object]) -> dict[str, object]:
+    segments = []
+    for segment in payload["segments"]:
+        item = dict(segment)
+        mask_png = item.pop("mask_png")
+        item["mask_png_base64"] = base64.b64encode(mask_png).decode("ascii")
+        segments.append(item)
+    return {
+        "model": model,
+        "prompt": prompt,
+        "width": payload["width"],
+        "height": payload["height"],
+        "count": payload["count"],
+        "segments": segments,
+    }
 
 
 def _write_upload_to_temp(data: bytes, suffix: str) -> Path:

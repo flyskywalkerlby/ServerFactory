@@ -10,6 +10,7 @@ def test_build_default_registry_registers_local_audio_models() -> None:
     assert [model.id for model in registry.list_models()] == [
         "faster-whisper-large-v3",
         "indextts2",
+        "sam3-image",
         "voxcpm2-tts",
     ]
     assert all(model.loaded is False for model in registry.list_models())

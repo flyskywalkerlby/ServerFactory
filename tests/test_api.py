@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
@@ -50,6 +51,46 @@ class FakeASRProvider(ProviderBase):
         }
 
 
+class FakeVisionProvider(ProviderBase):
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(id="fake-vision", modality="vision", backend="fake", loaded=True)
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def segment_image(
+        self,
+        image_bytes: bytes,
+        *,
+        prompt: str,
+        confidence_threshold: float | None = None,
+    ) -> dict[str, object]:
+        self.calls.append(
+            {
+                "image_bytes": image_bytes,
+                "prompt": prompt,
+                "confidence_threshold": confidence_threshold,
+            }
+        )
+        return {
+            "width": 2,
+            "height": 2,
+            "count": 1,
+            "segments": [
+                {
+                    "index": 0,
+                    "score": 0.875,
+                    "box": [0.0, 0.0, 1.0, 1.0],
+                    "mask_png": b"fake-mask-png",
+                }
+            ],
+        }
+
+
 def make_client(settings: Settings | None = None) -> TestClient:
     registry = ModelRegistry()
     registry.register(FakeTTSProvider())
@@ -58,6 +99,12 @@ def make_client(settings: Settings | None = None) -> TestClient:
 
 
 def make_tts_client(provider: FakeTTSProvider) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(provider)
+    return TestClient(create_app(Settings(), registry))
+
+
+def make_vision_client(provider: FakeVisionProvider) -> TestClient:
     registry = ModelRegistry()
     registry.register(provider)
     return TestClient(create_app(Settings(), registry))
@@ -163,6 +210,42 @@ def test_transcriptions_endpoint_returns_segments() -> None:
         "language": "en",
         "duration": 1.25,
         "segments": [{"id": 1, "start": 0.0, "end": 1.25, "text": "hello"}],
+    }
+
+
+def test_image_segments_endpoint_returns_base64_masks() -> None:
+    provider = FakeVisionProvider()
+    client = make_vision_client(provider)
+
+    response = client.post(
+        "/v1/images/segments",
+        data={"model": "fake-vision", "prompt": "doctor", "confidence_threshold": "0.42"},
+        files={"file": ("image.png", b"fake-image", "image/png")},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls == [
+        {
+            "image_bytes": b"fake-image",
+            "prompt": "doctor",
+            "confidence_threshold": 0.42,
+        }
+    ]
+    assert response.json() == {
+        "model": "fake-vision",
+        "prompt": "doctor",
+        "width": 2,
+        "height": 2,
+        "count": 1,
+        "segments": [
+            {
+                "index": 0,
+                "score": 0.875,
+                "box": [0.0, 0.0, 1.0, 1.0],
+                "mask_png_base64": base64.b64encode(b"fake-mask-png").decode("ascii"),
+            }
+        ],
     }
 
 
