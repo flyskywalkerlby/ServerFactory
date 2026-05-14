@@ -32,3 +32,10 @@ models:
     runner_timeout_seconds: 900
     emo_alpha: 0.55
     max_text_tokens_per_segment: 120
+  sam3_image:
+    checkpoint: /mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt
+    upstream_root: /home/lby/GitHub/model_exploration/sam3/_upstream
+    device: cuda
+    resolution: 1008
+    confidence_threshold: 0.35
+    use_autocast: true

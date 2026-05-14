@@ -28,6 +28,16 @@ def test_default_config_targets_known_local_audio_models() -> None:
     assert settings.models.indextts2.runner_timeout_seconds == 900.0
     assert settings.models.indextts2.emo_alpha == 0.55
     assert settings.models.indextts2.max_text_tokens_per_segment == 120
+    assert settings.models.sam3_image.checkpoint == Path(
+        "/mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt"
+    )
+    assert settings.models.sam3_image.upstream_root == Path(
+        "/home/lby/GitHub/model_exploration/sam3/_upstream"
+    )
+    assert settings.models.sam3_image.device == "cuda"
+    assert settings.models.sam3_image.resolution == 1008
+    assert settings.models.sam3_image.confidence_threshold == 0.35
+    assert settings.models.sam3_image.use_autocast is True
 
 
 def test_config_can_be_overridden_from_yaml(tmp_path: Path) -> None:
@@ -61,6 +71,13 @@ models:
     runner_timeout_seconds: 33
     emo_alpha: 0.7
     max_text_tokens_per_segment: 88
+  sam3_image:
+    checkpoint: /models/sam3/sam3.pt
+    upstream_root: /vendor/sam3
+    device: cpu
+    resolution: 768
+    confidence_threshold: 0.42
+    use_autocast: false
 """,
         encoding="utf-8",
     )
@@ -90,3 +107,9 @@ models:
     assert settings.models.indextts2.runner_timeout_seconds == 33.0
     assert settings.models.indextts2.emo_alpha == 0.7
     assert settings.models.indextts2.max_text_tokens_per_segment == 88
+    assert settings.models.sam3_image.checkpoint == Path("/models/sam3/sam3.pt")
+    assert settings.models.sam3_image.upstream_root == Path("/vendor/sam3")
+    assert settings.models.sam3_image.device == "cpu"
+    assert settings.models.sam3_image.resolution == 768
+    assert settings.models.sam3_image.confidence_threshold == 0.42
+    assert settings.models.sam3_image.use_autocast is False

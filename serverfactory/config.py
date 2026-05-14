@@ -46,10 +46,21 @@ class IndexTTS2Config:
 
 
 @dataclass(frozen=True)
+class Sam3ImageConfig:
+    checkpoint: Path = Path("/mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt")
+    upstream_root: Path = Path("/home/lby/GitHub/model_exploration/sam3/_upstream")
+    device: str = "cuda"
+    resolution: int = 1008
+    confidence_threshold: float = 0.35
+    use_autocast: bool = True
+
+
+@dataclass(frozen=True)
 class ModelsConfig:
     voxcpm2_tts: VoxCPM2Config = field(default_factory=VoxCPM2Config)
     faster_whisper_large_v3: FasterWhisperConfig = field(default_factory=FasterWhisperConfig)
     indextts2: IndexTTS2Config = field(default_factory=IndexTTS2Config)
+    sam3_image: Sam3ImageConfig = field(default_factory=Sam3ImageConfig)
 
 
 @dataclass(frozen=True)
@@ -98,6 +109,10 @@ def _apply_settings(settings: Settings, raw: dict[str, Any]) -> Settings:
             indextts2=_apply_indextts2(
                 settings.models.indextts2,
                 _mapping(models_raw.get("indextts2") or {}, "models.indextts2"),
+            ),
+            sam3_image=_apply_sam3_image(
+                settings.models.sam3_image,
+                _mapping(models_raw.get("sam3_image") or {}, "models.sam3_image"),
             ),
         ),
     )
@@ -149,6 +164,18 @@ def _apply_indextts2(config: IndexTTS2Config, raw: dict[str, Any]) -> IndexTTS2C
         max_text_tokens_per_segment=int(
             raw.get("max_text_tokens_per_segment", config.max_text_tokens_per_segment)
         ),
+    )
+
+
+def _apply_sam3_image(config: Sam3ImageConfig, raw: dict[str, Any]) -> Sam3ImageConfig:
+    return replace(
+        config,
+        checkpoint=Path(raw.get("checkpoint", config.checkpoint)),
+        upstream_root=Path(raw.get("upstream_root", config.upstream_root)),
+        device=str(raw.get("device", config.device)),
+        resolution=int(raw.get("resolution", config.resolution)),
+        confidence_threshold=float(raw.get("confidence_threshold", config.confidence_threshold)),
+        use_autocast=bool(raw.get("use_autocast", config.use_autocast)),
     )
 
 
