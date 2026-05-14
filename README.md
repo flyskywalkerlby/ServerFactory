@@ -5,6 +5,7 @@ ServerFactory is a local model API gateway. The first target is audio:
 - VoxCPM2 TTS from `/mnt/d/Models/TTS/VoxCPM2`
 - IndexTTS2 from `/mnt/d/Novel2Anime/models/TTS/IndexTTS-2`
 - faster-whisper large-v3 ASR from `/mnt/d/Models/ASR/faster-whisper-large-v3`
+- SAM3 image segmentation from `/mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt`
 
 The service is designed to run locally by default and can be exposed to other machines through SSH tunneling or by binding to a LAN interface with bearer-token auth enabled.
 IndexTTS2 runs through the existing `indextts` conda environment by default, so its dependency versions stay isolated from the main API process.
@@ -41,6 +42,7 @@ Copyable downstream clients:
 
 - [clients/voxcpm2-tts.py](clients/voxcpm2-tts.py)
 - [clients/indextts2.py](clients/indextts2.py)
+- [clients/sam3-image.py](clients/sam3-image.py)
 
 SSH tunnel from another machine:
 
@@ -78,6 +80,16 @@ python clients/indextts2.py \
   --text '到！这是 ServerFactory 的 IndexTTS2 语音合成测试。' \
   --prompt-wav /path/to/reference.wav \
   --output indextts2.wav
+```
+
+SAM3 image segmentation:
+
+```bash
+python clients/sam3-image.py \
+  --base-url http://127.0.0.1:8000 \
+  --image input.png \
+  --prompt 'person on the right' \
+  --output-dir sam3-masks
 ```
 
 ASR:

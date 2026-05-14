@@ -52,6 +52,7 @@ Client 按模型拆分，一个模型一个文件。当前可直接复制使用�
 ```text
 clients/voxcpm2-tts.py
 clients/indextts2.py
+clients/sam3-image.py
 ```
 
 VoxCPM2 直接传文本：
@@ -88,6 +89,16 @@ python indextts2.py \
   --output indextts2.wav
 ```
 
+SAM3 传图片和文本 prompt，返回 mask PNG：
+
+```bash
+python sam3-image.py \
+  --base-url http://127.0.0.1:8000 \
+  --image input.png \
+  --prompt 'person on the right' \
+  --output-dir sam3-masks
+```
+
 ## 4. 接口总览
 
 | 用途 | 方法 | 路径 | 说明 |
@@ -97,6 +108,7 @@ python indextts2.py \
 | 单模型健康检查 | GET | `/v1/models/{model}/health` | 查看指定模型路径和加载状态 |
 | 文本转语音 | POST | `/v1/audio/speech` | 输入文本，返回 WAV 音频 |
 | 语音转文字 | POST | `/v1/audio/transcriptions` | 上传音频文件，返回识别文本和分段 |
+| 图片分割 | POST | `/v1/images/segments` | 上传图片和文本 prompt，返回 box、score、mask |
 
 ## 5. 健康检查
 
@@ -147,6 +159,13 @@ GET /v1/models
       "object": "model",
       "modality": "tts",
       "backend": "indextts2",
+      "loaded": false
+    },
+    {
+      "id": "sam3-image",
+      "object": "model",
+      "modality": "vision",
+      "backend": "sam3",
       "loaded": false
     }
   ]
@@ -269,7 +288,60 @@ curl -X POST http://127.0.0.1:8000/v1/audio/speech \
   --output indextts2.wav
 ```
 
-## 8. 语音转文字 ASR
+## 8. 图片分割 SAM3
+
+### 基本信息
+
+| 项 | 值 |
+|---|---|
+| 方法 | POST |
+| 路径 | `/v1/images/segments` |
+| Content-Type | `multipart/form-data` |
+| 返回类型 | `application/json` |
+| 当前模型 | `sam3-image` |
+
+### 参数
+
+| 参数 | 必填 | 类型 | 默认值 | 说明 |
+|---|---:|---|---|---|
+| `model` | 是 | string | 无 | 固定传 `sam3-image` |
+| `file` | 是 | file | 无 | 要分割的图片，推荐 PNG 或 JPG |
+| `prompt` | 是 | string | 无 | 文本目标，例如 `doctor`、`person on the right` |
+| `confidence_threshold` | 否 | number | `0.35` | 置信度阈值，越高结果越少 |
+
+### 成功返回示例
+
+```json
+{
+  "model": "sam3-image",
+  "prompt": "person on the right",
+  "width": 1024,
+  "height": 768,
+  "count": 1,
+  "segments": [
+    {
+      "index": 0,
+      "score": 0.875,
+      "box": [120.0, 30.0, 420.0, 730.0],
+      "mask_png_base64": "..."
+    }
+  ]
+}
+```
+
+`mask_png_base64` 是单通道 PNG 的 base64 字符串。直接使用 client 时会自动保存为 `mask_00.png`、`mask_01.png`。
+
+### curl 示例
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/images/segments \
+  -H 'Authorization: Bearer serverfactory-token' \
+  -F model=sam3-image \
+  -F prompt='person on the right' \
+  -F file=@input.png
+```
+
+## 9. 语音转文字 ASR
 
 ### 基本信息
 
@@ -356,13 +428,14 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 | `end` | number | 结束时间，单位秒 |
 | `text` | string | 该分段文本 |
 
-## 9. 模型健康检查
+## 10. 模型健康检查
 
 请求：
 
 ```text
 GET /v1/models/voxcpm2-tts/health
 GET /v1/models/indextts2/health
+GET /v1/models/sam3-image/health
 GET /v1/models/faster-whisper-large-v3/health
 ```
 
@@ -387,7 +460,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 10. 错误返回格式
+## 11. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -410,10 +483,11 @@ GET /v1/models/faster-whisper-large-v3/health
 | 422 | FastAPI validation error | 必填参数缺失或类型错误 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 11. 调用建议
+## 12. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。
+- SAM3 返回的是 JSON，mask 在 `mask_png_base64` 字段里；直接用 client 会自动写成 PNG 文件。
 - ASR 上传文件建议优先使用 WAV；其他格式是否可用取决于服务端音频解码环境。
 - 长文本 TTS 和长音频 ASR 都可能耗时较长，下游请求超时时间建议设置到数分钟级。
 - 当前每个模型 provider 内部串行执行请求，适合先保证稳定性；高并发场景后续再加队列或 worker。
