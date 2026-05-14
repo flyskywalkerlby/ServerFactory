@@ -2,7 +2,34 @@
 
 本文面向调用方。调用方不需要了解 ServerFactory 内部代码，也不需要知道模型文件路径；只需要知道服务地址、鉴权方式、接口地址和参数。
 
-## 1. 服务地址
+## 1. 运行环境
+
+服务端启动环境使用 `vllm16`：
+
+```bash
+conda activate vllm16
+cd /home/lby/GitHub/ServerFactory
+uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
+```
+
+也可以不激活 shell，直接用：
+
+```bash
+conda run -n vllm16 python -m serverfactory.main
+```
+
+当前模型运行环境：
+
+| 模型 | 服务端运行方式 | 说明 |
+|---|---|---|
+| `voxcpm2-tts` | `vllm16` 主进程 | 本地 TTS |
+| `faster-whisper-large-v3` | `vllm16` 主进程 | 本地 ASR |
+| `sam3-image` | `vllm16` 主进程 | 本地图片分割 |
+| `indextts2` | 服务端自动调用 `conda run -n indextts` | 依赖和主进程隔离，下游不用关心 |
+
+下游 client 不需要安装模型环境，也不需要 `vllm16`。只要能访问 ServerFactory 的 HTTP 地址，并能运行普通 Python 脚本即可。
+
+## 2. 服务地址
 
 默认本机地址：
 
@@ -22,7 +49,7 @@ http://127.0.0.1:8000
 http://服务端IP:8000
 ```
 
-## 2. 鉴权
+## 3. 鉴权
 
 默认 token 已定义为：
 
@@ -45,7 +72,7 @@ curl -H 'Authorization: Bearer serverfactory-token' \
   http://127.0.0.1:8000/v1/models
 ```
 
-## 3. 直接可用 Client
+## 4. 直接可用 Client
 
 Client 按模型拆分，一个模型一个文件。当前可直接复制使用的 client 是：
 
@@ -99,7 +126,7 @@ python sam3-image.py \
   --output-dir sam3-masks
 ```
 
-## 4. 接口总览
+## 5. 接口总览
 
 | 用途 | 方法 | 路径 | 说明 |
 |---|---:|---|---|
@@ -110,7 +137,7 @@ python sam3-image.py \
 | 语音转文字 | POST | `/v1/audio/transcriptions` | 上传音频文件，返回识别文本和分段 |
 | 图片分割 | POST | `/v1/images/segments` | 上传图片和文本 prompt，返回 box、score、mask |
 
-## 5. 健康检查
+## 6. 健康检查
 
 请求：
 
@@ -126,7 +153,7 @@ GET /health
 }
 ```
 
-## 6. 查看模型列表
+## 7. 查看模型列表
 
 请求：
 
@@ -174,7 +201,7 @@ GET /v1/models
 
 `loaded` 表示模型是否已经被加载到运行时。第一次真实请求通常会触发加载，因此第一次调用会更慢。
 
-## 7. 文本转语音 TTS
+## 8. 文本转语音 TTS
 
 ### 基本信息
 
@@ -288,7 +315,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/speech \
   --output indextts2.wav
 ```
 
-## 8. 图片分割 SAM3
+## 9. 图片分割 SAM3
 
 ### 基本信息
 
@@ -341,7 +368,7 @@ curl -X POST http://127.0.0.1:8000/v1/images/segments \
   -F file=@input.png
 ```
 
-## 9. 语音转文字 ASR
+## 10. 语音转文字 ASR
 
 ### 基本信息
 
@@ -428,7 +455,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 | `end` | number | 结束时间，单位秒 |
 | `text` | string | 该分段文本 |
 
-## 10. 模型健康检查
+## 11. 模型健康检查
 
 请求：
 
@@ -460,7 +487,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 11. 错误返回格式
+## 12. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -483,7 +510,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | 422 | FastAPI validation error | 必填参数缺失或类型错误 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 12. 调用建议
+## 13. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。
