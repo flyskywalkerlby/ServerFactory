@@ -75,7 +75,31 @@ curl -H 'Authorization: Bearer serverfactory-token' \
   http://127.0.0.1:8866/v1/models
 ```
 
-## 4. 直接可用 Client
+## 4. Help 入口
+
+服务启动后可以直接打开浏览器页面：
+
+```text
+http://127.0.0.1:8866/help
+```
+
+这个页面会列出当前模型、每个模型对应的 endpoint、必填参数、可选参数、client 命令、health 和 unload 地址。
+
+程序也可以读取 JSON 版本：
+
+```bash
+curl -H 'Authorization: Bearer serverfactory-token' \
+  http://127.0.0.1:8866/v1/help
+```
+
+另外 FastAPI 自动提供 OpenAPI：
+
+```text
+http://127.0.0.1:8866/openapi.json
+http://127.0.0.1:8866/docs
+```
+
+## 5. 直接可用 Client
 
 Client 按模型拆分，一个模型一个文件。当前可直接复制使用的 client 是：
 
@@ -177,11 +201,13 @@ python comfyui-workflow.py \
   --output-dir comfyui-outputs
 ```
 
-## 5. 接口总览
+## 6. 接口总览
 
 | 用途 | 方法 | 路径 | 说明 |
 |---|---:|---|---|
 | 服务健康检查 | GET | `/health` | 判断 API 服务是否在线 |
+| 浏览器帮助 | GET | `/help` | 查看模型用法、client、endpoint |
+| JSON 帮助 | GET | `/v1/help` | 程序读取模型用法说明 |
 | 模型列表 | GET | `/v1/models` | 查看当前可用模型 |
 | 单模型健康检查 | GET | `/v1/models/{model}/health` | 查看指定模型路径和加载状态 |
 | 单模型卸载 | POST | `/v1/models/{model}/unload` | 释放指定模型占用的内存或显存 |
@@ -193,7 +219,7 @@ python comfyui-workflow.py \
 | 视频生成 | POST | `/v1/videos/generations` | 传 prompt 和视频参数，返回生成视频 |
 | ComfyUI workflow | POST | `/v1/comfyui/workflows` | 上传 ComfyUI API workflow JSON，返回生成结果 |
 
-## 6. 健康检查
+## 7. 健康检查
 
 请求：
 
@@ -209,7 +235,7 @@ GET /health
 }
 ```
 
-## 7. 查看模型列表
+## 8. 查看模型列表
 
 请求：
 
@@ -278,7 +304,7 @@ GET /v1/models
 
 `loaded` 表示模型是否已经被加载到运行时。第一次真实请求通常会触发加载，因此第一次调用会更慢。
 
-## 8. 文本转语音 TTS
+## 9. 文本转语音 TTS
 
 ### 基本信息
 
@@ -392,7 +418,7 @@ curl -X POST http://127.0.0.1:8866/v1/audio/speech \
   --output indextts2.wav
 ```
 
-## 9. 图片分割 SAM3
+## 10. 图片分割 SAM3
 
 ### 基本信息
 
@@ -445,7 +471,7 @@ curl -X POST http://127.0.0.1:8866/v1/images/segments \
   -F file=@input.png
 ```
 
-## 10. 图片生成 ZImage
+## 11. 图片生成 ZImage
 
 ### 基本信息
 
@@ -536,7 +562,7 @@ curl -X POST http://127.0.0.1:8866/v1/images/generations \
 
 直接使用 client 时，`content_base64` 会自动保存成 PNG，完整响应会保存到 `run_manifest.json`。
 
-## 11. 视频生成 LTX2.3
+## 12. 视频生成 LTX2.3
 
 ### 基本信息
 
@@ -642,7 +668,7 @@ curl -X POST http://127.0.0.1:8866/v1/videos/generations \
 
 直接使用 client 时，`content_base64` 会自动保存成 MP4，完整响应会保存到 `run_manifest.json`。
 
-## 12. ComfyUI Workflow
+## 13. ComfyUI Workflow
 
 ### 基本信息
 
@@ -728,7 +754,7 @@ curl -X POST http://127.0.0.1:8866/v1/comfyui/workflows \
 
 直接使用 client 时，`content_base64` 会自动保存成输出文件，完整响应会保存到 `run_manifest.json`。
 
-## 13. 语音转文字 ASR
+## 14. 语音转文字 ASR
 
 ### 基本信息
 
@@ -815,7 +841,7 @@ curl -X POST http://127.0.0.1:8866/v1/audio/transcriptions \
 | `end` | number | 结束时间，单位秒 |
 | `text` | string | 该分段文本 |
 
-## 14. 模型健康检查
+## 15. 模型健康检查
 
 请求：
 
@@ -850,7 +876,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 15. 模型卸载
+## 16. 模型卸载
 
 ### 卸载单个模型
 
@@ -924,7 +950,7 @@ comfyui-workflow
 
 因为当前只有一个固定 ComfyUI server，卸载任意 ComfyUI-backed 模型都会释放整个 ComfyUI 模型缓存。这是预期行为，避免多个 ComfyUI 模型同时占显存。
 
-## 16. 错误返回格式
+## 17. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -951,7 +977,7 @@ comfyui-workflow
 | 504 | `video_generation_timeout` | 视频生成超时 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 17. 调用建议
+## 18. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。

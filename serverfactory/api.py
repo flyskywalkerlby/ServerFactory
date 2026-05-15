@@ -7,12 +7,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, File, Form, Header, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi import Depends, FastAPI, File, Form, Header, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from serverfactory.auth import UnauthorizedError, check_bearer_token
 from serverfactory.config import Settings
+from serverfactory.help import build_help_payload, render_help_html
 from serverfactory.providers.base import ModelMetadata, ProviderBase
 from serverfactory.registry import ModelRegistry, UnknownModelError
 
@@ -60,6 +61,23 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/help", response_class=HTMLResponse)
+    async def help_page(request: Request) -> HTMLResponse:
+        payload = build_help_payload(
+            settings,
+            registry,
+            request_base_url=str(request.base_url).rstrip("/"),
+        )
+        return HTMLResponse(render_help_html(payload))
+
+    @app.get("/v1/help", dependencies=[Depends(require_auth)])
+    async def json_help(request: Request) -> dict[str, object]:
+        return build_help_payload(
+            settings,
+            registry,
+            request_base_url=str(request.base_url).rstrip("/"),
+        )
 
     @app.get("/v1/models", dependencies=[Depends(require_auth)])
     async def list_models() -> dict[str, object]:

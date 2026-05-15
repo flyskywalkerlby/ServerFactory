@@ -42,6 +42,13 @@ uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866
 curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8866/v1/models
 ```
 
+Help and API discovery:
+
+- Browser help page: `http://127.0.0.1:8866/help`
+- Machine-readable help: `GET /v1/help`
+- OpenAPI schema: `GET /openapi.json`
+- Swagger UI: `http://127.0.0.1:8866/docs`
+
 Copyable downstream clients:
 
 - [clients/voxcpm2-tts.py](clients/voxcpm2-tts.py)

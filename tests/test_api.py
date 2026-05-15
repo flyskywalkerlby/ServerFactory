@@ -264,6 +264,17 @@ def make_video_client(provider: FakeVideoProvider) -> TestClient:
     return TestClient(create_app(Settings(), registry))
 
 
+def make_help_client() -> TestClient:
+    registry = ModelRegistry()
+    registry.register(FakeTTSProvider())
+    registry.register(FakeASRProvider())
+    registry.register(FakeVisionProvider())
+    registry.register(FakeWorkflowProvider())
+    registry.register(FakeImageGenerationProvider())
+    registry.register(FakeVideoProvider())
+    return TestClient(create_app(Settings(), registry))
+
+
 AUTH_HEADERS = {"Authorization": f"Bearer {DEFAULT_API_TOKEN}"}
 
 
@@ -295,6 +306,52 @@ def test_health_and_models() -> None:
             "defaults": {"response_format": "wav"},
         },
     ]
+
+
+def test_help_page_returns_human_readable_usage_without_auth() -> None:
+    client = make_help_client()
+
+    response = client.get("/help")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "ServerFactory Help" in response.text
+    assert "/v1/help" in response.text
+    assert "Authorization: Bearer &lt;token&gt;" in response.text
+    assert "fake-video" in response.text
+    assert "/v1/videos/generations" in response.text
+    assert "fake-image-generation" in response.text
+    assert "/v1/images/generations" in response.text
+
+
+def test_json_help_requires_auth_and_returns_model_usage() -> None:
+    client = make_help_client()
+
+    denied = client.get("/v1/help")
+    allowed = client.get("/v1/help", headers=AUTH_HEADERS)
+
+    assert denied.status_code == 401
+    assert allowed.status_code == 200
+    payload = allowed.json()
+    assert payload["object"] == "help"
+    assert payload["service"] == "ServerFactory"
+    assert payload["transport"]["default_base_url"] == "http://127.0.0.1:8866"
+    assert payload["transport"]["auth"] == {
+        "type": "bearer",
+        "header": "Authorization: Bearer <token>",
+        "token_configured": True,
+    }
+    assert payload["links"]["html_help"] == "/help"
+    assert payload["links"]["openapi"] == "/openapi.json"
+    model_by_id = {model["id"]: model for model in payload["models"]}
+    assert model_by_id["fake-tts"]["usage"]["endpoint"] == "/v1/audio/speech"
+    assert model_by_id["fake-tts"]["usage"]["required_parameters"] == ["model", "input"]
+    assert model_by_id["fake-video"]["usage"]["endpoint"] == "/v1/videos/generations"
+    assert model_by_id["fake-video"]["usage"]["required_parameters"] == [
+        "model",
+        "positive_prompt",
+    ]
+    assert any(endpoint["path"] == "/v1/models/{model}/unload" for endpoint in payload["endpoints"])
 
 
 def test_speech_endpoint_returns_wav_bytes() -> None:
