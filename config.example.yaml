@@ -62,3 +62,19 @@ models:
     denoise: 1.0
     batch_size: 1
     filename_prefix: serverfactory/zimage
+  ltx23_video:
+    base_workflow: /home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3/workflows/ltx23_aio_low_vram_api.json
+    vendor_root: /home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3
+    server: http://127.0.0.1:8188
+    windows_bridge: true
+    scripts_root: /home/lby/GitHub/NovelToAnime/server/comfyui/scripts
+    input_root: /mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input
+    timeout: 7200
+    poll_interval: 1
+    negative_prompt: blurry, low resolution, watermark
+    width: 1280
+    height: 720
+    fps: 30
+    seconds: 3
+    steps: 8
+    filename_prefix: serverfactory/ltx23

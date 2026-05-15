@@ -87,6 +87,27 @@ class ZImageT2IConfig:
 
 
 @dataclass(frozen=True)
+class LTX23VideoConfig:
+    base_workflow: Path = Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3/workflows/ltx23_aio_low_vram_api.json"
+    )
+    vendor_root: Path = Path("/home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3")
+    server: str = "http://127.0.0.1:8188"
+    windows_bridge: bool = True
+    scripts_root: Path = Path("/home/lby/GitHub/NovelToAnime/server/comfyui/scripts")
+    input_root: Path = Path("/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input")
+    timeout: float = 7200.0
+    poll_interval: float = 1.0
+    negative_prompt: str = "blurry, low resolution, watermark"
+    width: int = 1280
+    height: int = 720
+    fps: float = 30.0
+    seconds: int = 3
+    steps: int = 8
+    filename_prefix: str = "serverfactory/ltx23"
+
+
+@dataclass(frozen=True)
 class ModelsConfig:
     voxcpm2_tts: VoxCPM2Config = field(default_factory=VoxCPM2Config)
     faster_whisper_large_v3: FasterWhisperConfig = field(default_factory=FasterWhisperConfig)
@@ -94,6 +115,7 @@ class ModelsConfig:
     sam3_image: Sam3ImageConfig = field(default_factory=Sam3ImageConfig)
     comfyui_workflow: ComfyUIWorkflowConfig = field(default_factory=ComfyUIWorkflowConfig)
     zimage_t2i: ZImageT2IConfig = field(default_factory=ZImageT2IConfig)
+    ltx23_video: LTX23VideoConfig = field(default_factory=LTX23VideoConfig)
 
 
 @dataclass(frozen=True)
@@ -154,6 +176,10 @@ def _apply_settings(settings: Settings, raw: dict[str, Any]) -> Settings:
             zimage_t2i=_apply_zimage_t2i(
                 settings.models.zimage_t2i,
                 _mapping(models_raw.get("zimage_t2i") or {}, "models.zimage_t2i"),
+            ),
+            ltx23_video=_apply_ltx23_video(
+                settings.models.ltx23_video,
+                _mapping(models_raw.get("ltx23_video") or {}, "models.ltx23_video"),
             ),
         ),
     )
@@ -251,6 +277,27 @@ def _apply_zimage_t2i(config: ZImageT2IConfig, raw: dict[str, Any]) -> ZImageT2I
         cfg=float(raw.get("cfg", config.cfg)),
         denoise=float(raw.get("denoise", config.denoise)),
         batch_size=int(raw.get("batch_size", config.batch_size)),
+        filename_prefix=str(raw.get("filename_prefix", config.filename_prefix)),
+    )
+
+
+def _apply_ltx23_video(config: LTX23VideoConfig, raw: dict[str, Any]) -> LTX23VideoConfig:
+    return replace(
+        config,
+        base_workflow=Path(raw.get("base_workflow", config.base_workflow)),
+        vendor_root=Path(raw.get("vendor_root", config.vendor_root)),
+        server=str(raw.get("server", config.server)),
+        windows_bridge=bool(raw.get("windows_bridge", config.windows_bridge)),
+        scripts_root=Path(raw.get("scripts_root", config.scripts_root)),
+        input_root=Path(raw.get("input_root", config.input_root)),
+        timeout=float(raw.get("timeout", config.timeout)),
+        poll_interval=float(raw.get("poll_interval", config.poll_interval)),
+        negative_prompt=str(raw.get("negative_prompt", config.negative_prompt)),
+        width=int(raw.get("width", config.width)),
+        height=int(raw.get("height", config.height)),
+        fps=float(raw.get("fps", config.fps)),
+        seconds=int(raw.get("seconds", config.seconds)),
+        steps=int(raw.get("steps", config.steps)),
         filename_prefix=str(raw.get("filename_prefix", config.filename_prefix)),
     )
 

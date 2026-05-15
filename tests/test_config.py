@@ -69,6 +69,29 @@ def test_default_config_targets_known_local_audio_models() -> None:
     assert settings.models.zimage_t2i.denoise == 1.0
     assert settings.models.zimage_t2i.batch_size == 1
     assert settings.models.zimage_t2i.filename_prefix == "serverfactory/zimage"
+    assert settings.models.ltx23_video.base_workflow == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3/workflows/ltx23_aio_low_vram_api.json"
+    )
+    assert settings.models.ltx23_video.vendor_root == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3"
+    )
+    assert settings.models.ltx23_video.server == "http://127.0.0.1:8188"
+    assert settings.models.ltx23_video.windows_bridge is True
+    assert settings.models.ltx23_video.scripts_root == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/scripts"
+    )
+    assert settings.models.ltx23_video.input_root == Path(
+        "/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input"
+    )
+    assert settings.models.ltx23_video.timeout == 7200.0
+    assert settings.models.ltx23_video.poll_interval == 1.0
+    assert settings.models.ltx23_video.negative_prompt == "blurry, low resolution, watermark"
+    assert settings.models.ltx23_video.width == 1280
+    assert settings.models.ltx23_video.height == 720
+    assert settings.models.ltx23_video.fps == 30.0
+    assert settings.models.ltx23_video.seconds == 3
+    assert settings.models.ltx23_video.steps == 8
+    assert settings.models.ltx23_video.filename_prefix == "serverfactory/ltx23"
 
 
 def test_config_can_be_overridden_from_yaml(tmp_path: Path) -> None:
@@ -132,6 +155,22 @@ models:
     denoise: 0.9
     batch_size: 2
     filename_prefix: custom/zimage
+  ltx23_video:
+    base_workflow: /workflows/ltx23.json
+    vendor_root: /vendor/ltx23
+    server: http://comfy:8188
+    windows_bridge: false
+    scripts_root: /scripts/comfyui
+    input_root: /comfy/input
+    timeout: 55
+    poll_interval: 0.75
+    negative_prompt: bad video
+    width: 960
+    height: 544
+    fps: 24
+    seconds: 4
+    steps: 10
+    filename_prefix: custom/ltx23
 """,
         encoding="utf-8",
     )
@@ -188,3 +227,18 @@ models:
     assert settings.models.zimage_t2i.denoise == 0.9
     assert settings.models.zimage_t2i.batch_size == 2
     assert settings.models.zimage_t2i.filename_prefix == "custom/zimage"
+    assert settings.models.ltx23_video.base_workflow == Path("/workflows/ltx23.json")
+    assert settings.models.ltx23_video.vendor_root == Path("/vendor/ltx23")
+    assert settings.models.ltx23_video.server == "http://comfy:8188"
+    assert settings.models.ltx23_video.windows_bridge is False
+    assert settings.models.ltx23_video.scripts_root == Path("/scripts/comfyui")
+    assert settings.models.ltx23_video.input_root == Path("/comfy/input")
+    assert settings.models.ltx23_video.timeout == 55.0
+    assert settings.models.ltx23_video.poll_interval == 0.75
+    assert settings.models.ltx23_video.negative_prompt == "bad video"
+    assert settings.models.ltx23_video.width == 960
+    assert settings.models.ltx23_video.height == 544
+    assert settings.models.ltx23_video.fps == 24.0
+    assert settings.models.ltx23_video.seconds == 4
+    assert settings.models.ltx23_video.steps == 10
+    assert settings.models.ltx23_video.filename_prefix == "custom/ltx23"
