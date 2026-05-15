@@ -158,7 +158,10 @@ class ComfyUIClient:
         self.client_id = str(uuid.uuid4())
 
     def check_ready(self) -> dict[str, Any]:
-        return self._http_json("GET", "/system_stats")
+        payload = self._http_json("GET", "/system_stats")
+        if not payload:
+            raise RuntimeError(f"empty ComfyUI readiness response from {self.server}")
+        return payload
 
     def ensure_ready(
         self,
@@ -312,9 +315,11 @@ class ComfyUIClient:
                 timeout=180,
                 env=self._windows_env(),
             )
-            if completed.returncode != 0:
-                raise RuntimeError(completed.stderr.decode("utf-8", errors="replace"))
-            return completed.stdout.decode("utf-8", errors="replace")
+            stdout = _decode_process_output(completed.stdout)
+            stderr = _decode_process_output(completed.stderr)
+            if completed.returncode != 0 or stderr:
+                raise RuntimeError(stderr or stdout)
+            return stdout
 
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as file:
             json.dump(body, file, ensure_ascii=False)
@@ -337,9 +342,11 @@ class ComfyUIClient:
                 timeout=600,
                 env=self._windows_env(),
             )
-            if completed.returncode != 0:
-                raise RuntimeError(completed.stderr.decode("utf-8", errors="replace"))
-            return completed.stdout.decode("utf-8", errors="replace")
+            stdout = _decode_process_output(completed.stdout)
+            stderr = _decode_process_output(completed.stderr)
+            if completed.returncode != 0 or stderr:
+                raise RuntimeError(stderr or stdout)
+            return stdout
         finally:
             payload_path.unlink(missing_ok=True)
 

@@ -234,6 +234,40 @@ def test_comfyui_client_windows_bridge_passes_configured_port(monkeypatch, tmp_p
     assert captured["env"]["COMFYUI_PORT"] == "9191"
 
 
+def test_comfyui_client_windows_bridge_stderr_is_a_request_failure(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    scripts_root = tmp_path / "scripts"
+    scripts_root.mkdir()
+    (scripts_root / "windows_comfyui_request.ps1").write_text("", encoding="utf-8")
+
+    def fake_run(command, *, capture_output: bool, timeout: float, check: bool = False, env=None):
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            b"",
+            "Invoke-WebRequest : cannot connect".encode("utf-8"),
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    client = ComfyUIClient(
+        ComfyUIWorkflowConfig(
+            server="http://127.0.0.1:9191",
+            windows_bridge=True,
+            scripts_root=scripts_root,
+            input_root=tmp_path / "input",
+        )
+    )
+
+    try:
+        client.check_ready()
+    except RuntimeError as exc:
+        assert "Invoke-WebRequest" in str(exc)
+    else:
+        raise AssertionError("PowerShell stderr must fail the ComfyUI readiness check.")
+
+
 def test_comfyui_client_ensure_ready_starts_windows_backend_when_offline(
     monkeypatch,
     tmp_path: Path,
