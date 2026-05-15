@@ -121,7 +121,7 @@ class ModelsConfig:
 @dataclass(frozen=True)
 class Settings:
     host: str = "127.0.0.1"
-    port: int = 8000
+    port: int = 8866
     api_token: str | None = DEFAULT_API_TOKEN
     models: ModelsConfig = field(default_factory=ModelsConfig)
 

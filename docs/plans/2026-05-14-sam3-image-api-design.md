@@ -116,7 +116,7 @@ Example:
 
 ```bash
 python clients/sam3-image.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --image input.png \
   --prompt 'person on the right' \
   --output-dir masks

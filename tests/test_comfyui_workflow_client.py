@@ -67,7 +67,7 @@ def test_comfyui_workflow_client_writes_outputs_and_manifest(tmp_path: Path) -> 
     result = module.run_workflow(
         workflow_path,
         output_dir,
-        base_url="http://server:8000",
+        base_url="http://server:8866",
         token="secret",
         workflow_base_dir="/tmp/workflows",
         return_files=True,
@@ -82,7 +82,7 @@ def test_comfyui_workflow_client_writes_outputs_and_manifest(tmp_path: Path) -> 
     assert opener.requests[0]["timeout"] == 44.0
     assert (output_dir / "ComfyUI_00001_.png").read_bytes() == b"fake-image"
     assert json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8")) == response_body
-    assert request.full_url == "http://server:8000/v1/comfyui/workflows"
+    assert request.full_url == "http://server:8866/v1/comfyui/workflows"
     assert request.headers["Authorization"] == "Bearer secret"
     assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
     assert b'name="model"' in body
@@ -116,7 +116,7 @@ def test_comfyui_workflow_client_cli_passes_arguments(monkeypatch, tmp_path: Pat
             "--output-dir",
             str(output_dir),
             "--base-url",
-            "http://server:8000",
+            "http://server:8866",
             "--token",
             "abc",
             "--workflow-base-dir",
@@ -134,7 +134,7 @@ def test_comfyui_workflow_client_cli_passes_arguments(monkeypatch, tmp_path: Pat
         {
             "args": (workflow_path, output_dir),
             "kwargs": {
-                "base_url": "http://server:8000",
+                "base_url": "http://server:8866",
                 "token": "abc",
                 "workflow_base_dir": "/tmp/workflows",
                 "return_files": False,

@@ -26,7 +26,7 @@ python -m pytest -v
 Default local-only binding:
 
 ```bash
-uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
+uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866
 ```
 
 Custom config:
@@ -38,8 +38,8 @@ SERVERFACTORY_CONFIG=config.example.yaml python -m serverfactory.main
 Token auth uses the built-in default token `serverfactory-token`:
 
 ```bash
-uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
-curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8000/v1/models
+uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866
+curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8866/v1/models
 ```
 
 Copyable downstream clients:
@@ -54,8 +54,8 @@ Copyable downstream clients:
 SSH tunnel from another machine:
 
 ```bash
-ssh -L 8000:127.0.0.1:8000 user@server
-curl http://127.0.0.1:8000/health
+ssh -L 8866:127.0.0.1:8866 user@server
+curl http://127.0.0.1:8866/health
 ```
 
 LAN binding should set `host: 0.0.0.0` and a non-empty `api_token` in config.
@@ -67,7 +67,7 @@ LAN binding should set `host: 0.0.0.0` and a non-empty `api_token` in config.
 List models:
 
 ```bash
-curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8000/v1/models
+curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8866/v1/models
 ```
 
 Unload a model:
@@ -75,14 +75,14 @@ Unload a model:
 ```bash
 curl -X POST \
   -H 'Authorization: Bearer serverfactory-token' \
-  http://127.0.0.1:8000/v1/models/zimage-t2i/unload
+  http://127.0.0.1:8866/v1/models/zimage-t2i/unload
 ```
 
 VoxCPM2 TTS:
 
 ```bash
 python clients/voxcpm2-tts.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --text '到！这是 ServerFactory 的语音合成测试。' \
   --output tts.wav
 ```
@@ -91,7 +91,7 @@ IndexTTS2 TTS:
 
 ```bash
 python clients/indextts2.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --text '到！这是 ServerFactory 的 IndexTTS2 语音合成测试。' \
   --prompt-wav /path/to/reference.wav \
   --output indextts2.wav
@@ -101,7 +101,7 @@ SAM3 image segmentation:
 
 ```bash
 python clients/sam3-image.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --image input.png \
   --prompt 'person on the right' \
   --output-dir sam3-masks
@@ -111,7 +111,7 @@ ZImage text-to-image:
 
 ```bash
 python clients/zimage-t2i.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --prompt 'YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
   --width 768 \
   --height 432 \
@@ -123,7 +123,7 @@ LTX2.3 video generation:
 
 ```bash
 python clients/ltx23-video.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --prompt 'A cinematic camera move through a quiet mountain shrine at dusk.' \
   --seconds 3 \
   --fps 30 \
@@ -137,7 +137,7 @@ ComfyUI workflow:
 
 ```bash
 python clients/comfyui-workflow.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --workflow workflow_api.json \
   --output-dir comfyui-outputs
 ```
@@ -145,7 +145,7 @@ python clients/comfyui-workflow.py \
 ASR:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+curl -X POST http://127.0.0.1:8866/v1/audio/transcriptions \
   -H 'Authorization: Bearer serverfactory-token' \
   -F model=faster-whisper-large-v3 \
   -F language=zh \

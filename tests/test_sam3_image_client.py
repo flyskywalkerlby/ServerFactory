@@ -66,7 +66,7 @@ def test_sam3_image_client_writes_returned_masks(tmp_path: Path) -> None:
         image_path,
         "doctor",
         output_dir,
-        base_url="http://server:8000",
+        base_url="http://server:8866",
         confidence_threshold=0.42,
         opener=opener,
     )
@@ -75,7 +75,7 @@ def test_sam3_image_client_writes_returned_masks(tmp_path: Path) -> None:
     body = request.data
     assert result == response_body
     assert (output_dir / "mask_00.png").read_bytes() == b"fake-mask"
-    assert request.full_url == "http://server:8000/v1/images/segments"
+    assert request.full_url == "http://server:8866/v1/images/segments"
     assert request.headers["Authorization"] == "Bearer serverfactory-token"
     assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
     assert b'name="model"' in body
@@ -109,7 +109,7 @@ def test_sam3_image_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> 
             "--output-dir",
             str(output_dir),
             "--base-url",
-            "http://server:8000",
+            "http://server:8866",
             "--token",
             "abc",
             "--confidence-threshold",
@@ -124,7 +124,7 @@ def test_sam3_image_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> 
         {
             "args": (image_path, "doctor", output_dir),
             "kwargs": {
-                "base_url": "http://server:8000",
+                "base_url": "http://server:8866",
                 "token": "abc",
                 "confidence_threshold": 0.42,
                 "timeout": 12.0,

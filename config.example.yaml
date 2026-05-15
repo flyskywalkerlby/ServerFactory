@@ -1,6 +1,6 @@
 # Local-only binding. Use 0.0.0.0 only when exposing to LAN.
 host: 127.0.0.1
-port: 8000
+port: 8866
 
 # Default token. Keep this unless you want to rotate it.
 api_token: serverfactory-token

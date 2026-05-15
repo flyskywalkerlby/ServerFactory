@@ -16,13 +16,13 @@ LTX2.3 video client for ServerFactory.
 
 Copy this single file to a downstream project and call it directly:
 
-    python ltx23-video.py --prompt "cinematic shrine video" --output-dir outputs --base-url http://127.0.0.1:8000
+    python ltx23-video.py --prompt "cinematic shrine video" --output-dir outputs --base-url http://127.0.0.1:8866
 
 The client writes returned videos into output-dir and saves the full response as run_manifest.json.
 """
 
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = "http://127.0.0.1:8866"
 TOKEN = "serverfactory-token"
 MODEL = "ltx23-video"
 

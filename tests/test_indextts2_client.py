@@ -48,7 +48,7 @@ def test_indextts2_client_generates_wav_with_default_token(tmp_path: Path) -> No
         "到！",
         "/tmp/prompt.wav",
         output_path,
-        base_url="http://server:8000",
+        base_url="http://server:8866",
         opener=opener,
     )
 
@@ -56,7 +56,7 @@ def test_indextts2_client_generates_wav_with_default_token(tmp_path: Path) -> No
     payload = json.loads(request.data.decode("utf-8"))
     assert result == output_path
     assert output_path.read_bytes() == b"fake-index-wav"
-    assert request.full_url == "http://server:8000/v1/audio/speech"
+    assert request.full_url == "http://server:8866/v1/audio/speech"
     assert request.headers["Authorization"] == "Bearer serverfactory-token"
     assert request.headers["Content-type"] == "application/json"
     assert payload == {
@@ -112,7 +112,7 @@ def test_indextts2_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> N
             "--output",
             str(output_path),
             "--base-url",
-            "http://server:8000",
+            "http://server:8866",
             "--token",
             "abc",
             "--emo-vector",
@@ -134,7 +134,7 @@ def test_indextts2_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> N
         {
             "args": ("到！", "/tmp/prompt.wav", output_path),
             "kwargs": {
-                "base_url": "http://server:8000",
+                "base_url": "http://server:8866",
                 "token": "abc",
                 "emo_vector": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9],
                 "emo_alpha": 0.7,

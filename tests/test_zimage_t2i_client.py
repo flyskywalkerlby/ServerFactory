@@ -76,7 +76,7 @@ def test_zimage_t2i_client_writes_outputs_and_manifest(tmp_path: Path) -> None:
     result = module.generate(
         "quiet mountain shrine",
         output_dir,
-        base_url="http://server:8000",
+        base_url="http://server:8866",
         token="secret",
         negative_prompt="low quality",
         width=1024,
@@ -99,7 +99,7 @@ def test_zimage_t2i_client_writes_outputs_and_manifest(tmp_path: Path) -> None:
     assert opener.requests[0]["timeout"] == 44.0
     assert (output_dir / "zimage_00001_.png").read_bytes() == b"fake-zimage"
     assert json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8")) == response_body
-    assert request.full_url == "http://server:8000/v1/images/generations"
+    assert request.full_url == "http://server:8866/v1/images/generations"
     assert request.headers["Authorization"] == "Bearer secret"
     assert request.headers["Content-type"] == "application/x-www-form-urlencoded"
     assert "model=zimage-t2i" in body
@@ -135,7 +135,7 @@ def test_zimage_t2i_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> 
             "--output-dir",
             str(output_dir),
             "--base-url",
-            "http://server:8000",
+            "http://server:8866",
             "--token",
             "abc",
             "--negative-prompt",
@@ -169,7 +169,7 @@ def test_zimage_t2i_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> 
         {
             "args": ("quiet mountain shrine", output_dir),
             "kwargs": {
-                "base_url": "http://server:8000",
+                "base_url": "http://server:8866",
                 "token": "abc",
                 "negative_prompt": "low quality",
                 "width": 1024,

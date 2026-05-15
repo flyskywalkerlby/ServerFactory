@@ -14,13 +14,13 @@ VoxCPM2 client for ServerFactory.
 
 Copy this single file to a downstream project and call it directly:
 
-    python voxcpm2-tts.py --text "到！这是语音合成测试。" --output out.wav --base-url http://127.0.0.1:8000
+    python voxcpm2-tts.py --text "到！这是语音合成测试。" --output out.wav --base-url http://127.0.0.1:8866
 
 Or call generate(...) from code if you load/rename this file as a normal Python module.
 """
 
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = "http://127.0.0.1:8866"
 TOKEN = "serverfactory-token"
 MODEL = "voxcpm2-tts"
 

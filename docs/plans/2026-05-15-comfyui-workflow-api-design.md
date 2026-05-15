@@ -146,7 +146,7 @@ Example:
 
 ```bash
 python clients/comfyui-workflow.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --workflow workflow_api.json \
   --output-dir comfyui-output
 ```

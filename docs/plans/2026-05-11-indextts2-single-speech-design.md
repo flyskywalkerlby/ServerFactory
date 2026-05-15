@@ -119,7 +119,7 @@ It must be standalone and directly copyable. It should expose CLI usage:
 
 ```bash
 python indextts2.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --text '要合成的文本' \
   --prompt-wav /path/to/reference.wav \
   --output out.wav

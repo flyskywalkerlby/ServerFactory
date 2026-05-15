@@ -21,7 +21,7 @@
 
 **Step 1: Write the failing test**
 
-Test that default config points at the known WSL model paths, uses `127.0.0.1:8000`, and can be overridden from YAML.
+Test that default config points at the known WSL model paths, uses `127.0.0.1:8866`, and can be overridden from YAML.
 
 **Step 2: Run test to verify it fails**
 
@@ -188,8 +188,8 @@ Expected: prints `ServerFactory`.
 
 Run only when GPU memory and dependencies are available:
 
-- Start: `uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000`
-- Health: `curl http://127.0.0.1:8000/health`
-- Models: `curl http://127.0.0.1:8000/v1/models`
+- Start: `uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866`
+- Health: `curl http://127.0.0.1:8866/health`
+- Models: `curl http://127.0.0.1:8866/v1/models`
 
 Do not run heavy TTS or ASR smoke tests unless the operator approves GPU use.

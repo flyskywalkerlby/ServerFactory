@@ -17,14 +17,14 @@ ComfyUI workflow client for ServerFactory.
 
 Copy this single file to a downstream project and call it directly:
 
-    python comfyui-workflow.py --workflow workflow.json --output-dir outputs --base-url http://127.0.0.1:8000
+    python comfyui-workflow.py --workflow workflow.json --output-dir outputs --base-url http://127.0.0.1:8866
 
 If the response contains base64 file payloads, this client writes them into output-dir.
 It always writes the full JSON response to output-dir/run_manifest.json.
 """
 
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = "http://127.0.0.1:8866"
 TOKEN = "serverfactory-token"
 MODEL = "comfyui-workflow"
 

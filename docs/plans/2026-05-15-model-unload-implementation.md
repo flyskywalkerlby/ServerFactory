@@ -143,7 +143,7 @@ conda run -n vllm16 python -m pytest -v
 
 **Step 3: Restart ServerFactory**
 
-Restart the running API on `0.0.0.0:8000` so the new endpoints are available.
+Restart the running API on `0.0.0.0:8866` so the new endpoints are available.
 
 **Step 4: Smoke test unload**
 
@@ -151,7 +151,7 @@ Run:
 
 ```bash
 curl -X POST -H 'Authorization: Bearer serverfactory-token' \
-  http://127.0.0.1:8000/v1/models/zimage-t2i/unload
+  http://127.0.0.1:8866/v1/models/zimage-t2i/unload
 ```
 
 **Step 5: Commit docs**

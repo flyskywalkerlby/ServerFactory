@@ -69,7 +69,7 @@
 
 **Steps:**
 1. Document model ID, endpoint, parameters, client use, unload behavior.
-2. Restart ServerFactory on `0.0.0.0:8000`.
+2. Restart ServerFactory on `0.0.0.0:8866`.
 3. Run a low-cost prompt-only LTX23 smoke task.
 4. Run full pytest.
 5. Commit docs.

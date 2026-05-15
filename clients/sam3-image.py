@@ -17,13 +17,13 @@ SAM3 image segmentation client for ServerFactory.
 
 Copy this single file to a downstream project and call it directly:
 
-    python sam3-image.py --image input.png --prompt "person on the right" --output-dir masks --base-url http://127.0.0.1:8000
+    python sam3-image.py --image input.png --prompt "person on the right" --output-dir masks --base-url http://127.0.0.1:8866
 
 The client writes returned masks to output-dir/mask_XX.png and prints segment metadata.
 """
 
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = "http://127.0.0.1:8866"
 TOKEN = "serverfactory-token"
 MODEL = "sam3-image"
 

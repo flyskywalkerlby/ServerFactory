@@ -170,7 +170,7 @@ Run only if a known prompt WAV path is available and GPU memory is acceptable:
 
 ```bash
 python clients/indextts2.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --text '到！这是 IndexTTS2 单句合成测试。' \
   --prompt-wav /path/to/reference.wav \
   --output /tmp/indextts2.wav

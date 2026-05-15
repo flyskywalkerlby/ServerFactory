@@ -257,7 +257,7 @@ Run only if GPU memory is acceptable:
 ```bash
 python -m serverfactory.main
 python clients/sam3-image.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --image /path/to/image.png \
   --prompt 'doctor' \
   --output-dir /tmp/sam3-masks

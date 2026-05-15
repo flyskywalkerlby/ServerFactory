@@ -9,7 +9,7 @@
 ```bash
 conda activate vllm16
 cd /home/lby/GitHub/ServerFactory
-uvicorn serverfactory.main:app --host 127.0.0.1 --port 8000
+uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866
 ```
 
 也可以不激活 shell，直接用：
@@ -37,19 +37,19 @@ conda run -n vllm16 python -m serverfactory.main
 默认本机地址：
 
 ```text
-http://127.0.0.1:8000
+http://127.0.0.1:8866
 ```
 
 通过 SSH 隧道访问时，下游机器仍然使用：
 
 ```text
-http://127.0.0.1:8000
+http://127.0.0.1:8866
 ```
 
 如果服务端已绑定局域网地址，则使用：
 
 ```text
-http://服务端IP:8000
+http://服务端IP:8866
 ```
 
 ## 3. 鉴权
@@ -72,7 +72,7 @@ curl 请求示例：
 
 ```bash
 curl -H 'Authorization: Bearer serverfactory-token' \
-  http://127.0.0.1:8000/v1/models
+  http://127.0.0.1:8866/v1/models
 ```
 
 ## 4. 直接可用 Client
@@ -92,7 +92,7 @@ VoxCPM2 直接传文本：
 
 ```bash
 python voxcpm2-tts.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --text '到！这是语音合成测试。' \
   --output tts.wav
 ```
@@ -101,7 +101,7 @@ python voxcpm2-tts.py \
 
 ```bash
 python voxcpm2-tts.py \
-  --base-url http://192.168.1.10:8000 \
+  --base-url http://192.168.1.10:8866 \
   --text '到！这是语音合成测试。' \
   --output tts.wav
 ```
@@ -116,7 +116,7 @@ IndexTTS2 需要额外传一个参考音频路径 `prompt_wav`。这个路径是
 
 ```bash
 python indextts2.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --text '到！这是 IndexTTS2 语音合成测试。' \
   --prompt-wav /path/to/reference.wav \
   --output indextts2.wav
@@ -126,7 +126,7 @@ SAM3 传图片和文本 prompt，返回 mask PNG：
 
 ```bash
 python sam3-image.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --image input.png \
   --prompt 'person on the right' \
   --output-dir sam3-masks
@@ -136,7 +136,7 @@ ZImage 传最终 prompt 和生成参数，返回 PNG：
 
 ```bash
 python zimage-t2i.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --prompt 'YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
   --width 768 \
   --height 432 \
@@ -148,7 +148,7 @@ LTX2.3 传最终 prompt 和视频参数，返回 MP4：
 
 ```bash
 python ltx23-video.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --prompt 'A cinematic camera move through a quiet mountain shrine at dusk.' \
   --seconds 3 \
   --fps 30 \
@@ -162,7 +162,7 @@ ComfyUI 传 API workflow JSON，返回图片、音频等输出文件：
 
 ```bash
 python comfyui-workflow.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --workflow workflow_api.json \
   --output-dir comfyui-outputs
 ```
@@ -171,7 +171,7 @@ python comfyui-workflow.py \
 
 ```bash
 python comfyui-workflow.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --workflow workflow_api.json \
   --workflow-base-dir /path/to/workflow-assets \
   --output-dir comfyui-outputs
@@ -375,7 +375,7 @@ GET /v1/models
 ### VoxCPM2 curl 示例
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+curl -X POST http://127.0.0.1:8866/v1/audio/speech \
   -H 'Authorization: Bearer serverfactory-token' \
   -H 'Content-Type: application/json' \
   -d '{"model":"voxcpm2-tts","input":"到！这是 ServerFactory 的本地语音合成测试。"}' \
@@ -385,7 +385,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/speech \
 ### IndexTTS2 curl 示例
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/audio/speech \
+curl -X POST http://127.0.0.1:8866/v1/audio/speech \
   -H 'Authorization: Bearer serverfactory-token' \
   -H 'Content-Type: application/json' \
   -d '{"model":"indextts2","input":"到！这是 ServerFactory 的 IndexTTS2 语音合成测试。","prompt_wav":"/path/to/reference.wav"}' \
@@ -438,7 +438,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/speech \
 ### curl 示例
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/images/segments \
+curl -X POST http://127.0.0.1:8866/v1/images/segments \
   -H 'Authorization: Bearer serverfactory-token' \
   -F model=sam3-image \
   -F prompt='person on the right' \
@@ -479,7 +479,7 @@ curl -X POST http://127.0.0.1:8000/v1/images/segments \
 
 ```bash
 python zimage-t2i.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --prompt 'YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
   --width 768 \
   --height 432 \
@@ -490,7 +490,7 @@ python zimage-t2i.py \
 ### curl 示例
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/images/generations \
+curl -X POST http://127.0.0.1:8866/v1/images/generations \
   -H 'Authorization: Bearer serverfactory-token' \
   -F model=zimage-t2i \
   -F prompt='YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
@@ -570,7 +570,7 @@ curl -X POST http://127.0.0.1:8000/v1/images/generations \
 
 ```bash
 python ltx23-video.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --prompt 'A cinematic camera move through a quiet mountain shrine at dusk.' \
   --seconds 3 \
   --fps 30 \
@@ -584,7 +584,7 @@ python ltx23-video.py \
 
 ```bash
 python ltx23-video.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --prompt 'A cinematic camera move through a quiet mountain shrine at dusk.' \
   --seconds 3 \
   --fps 30 \
@@ -595,7 +595,7 @@ python ltx23-video.py \
 ### curl 示例
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/videos/generations \
+curl -X POST http://127.0.0.1:8866/v1/videos/generations \
   -H 'Authorization: Bearer serverfactory-token' \
   -F model=ltx23-video \
   -F positive_prompt='A cinematic camera move through a quiet mountain shrine at dusk.' \
@@ -670,7 +670,7 @@ curl -X POST http://127.0.0.1:8000/v1/videos/generations \
 
 ```bash
 python comfyui-workflow.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --workflow workflow_api.json \
   --output-dir comfyui-outputs
 ```
@@ -679,7 +679,7 @@ python comfyui-workflow.py \
 
 ```bash
 python comfyui-workflow.py \
-  --base-url http://127.0.0.1:8000 \
+  --base-url http://127.0.0.1:8866 \
   --workflow workflow_api.json \
   --output-dir comfyui-outputs \
   --no-return-files
@@ -688,7 +688,7 @@ python comfyui-workflow.py \
 ### curl 示例
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/comfyui/workflows \
+curl -X POST http://127.0.0.1:8866/v1/comfyui/workflows \
   -H 'Authorization: Bearer serverfactory-token' \
   -F model=comfyui-workflow \
   -F return_files=true \
@@ -788,7 +788,7 @@ beam_size = 5
 ### curl 示例
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+curl -X POST http://127.0.0.1:8866/v1/audio/transcriptions \
   -H 'Authorization: Bearer serverfactory-token' \
   -F model=faster-whisper-large-v3 \
   -F language=zh \
@@ -857,7 +857,7 @@ GET /v1/models/faster-whisper-large-v3/health
 请求：
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/models/zimage-t2i/unload \
+curl -X POST http://127.0.0.1:8866/v1/models/zimage-t2i/unload \
   -H 'Authorization: Bearer serverfactory-token'
 ```
 
@@ -881,7 +881,7 @@ curl -X POST http://127.0.0.1:8000/v1/models/zimage-t2i/unload \
 请求：
 
 ```bash
-curl -X POST http://127.0.0.1:8000/v1/models/unload \
+curl -X POST http://127.0.0.1:8866/v1/models/unload \
   -H 'Authorization: Bearer serverfactory-token'
 ```
 

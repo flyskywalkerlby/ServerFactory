@@ -75,7 +75,7 @@ def test_ltx23_video_client_writes_outputs_and_manifest(tmp_path: Path) -> None:
     result = module.generate(
         "cinematic shrine video",
         output_dir,
-        base_url="http://server:8000",
+        base_url="http://server:8866",
         token="secret",
         negative_prompt="low quality",
         seconds=3,
@@ -98,7 +98,7 @@ def test_ltx23_video_client_writes_outputs_and_manifest(tmp_path: Path) -> None:
     assert opener.requests[0]["timeout"] == 44.0
     assert (output_dir / "ltx23_00001.mp4").read_bytes() == b"fake-ltx23-mp4"
     assert json.loads((output_dir / "run_manifest.json").read_text(encoding="utf-8")) == response_body
-    assert request.full_url == "http://server:8000/v1/videos/generations"
+    assert request.full_url == "http://server:8866/v1/videos/generations"
     assert request.headers["Authorization"] == "Bearer secret"
     assert request.headers["Content-type"] == "application/x-www-form-urlencoded"
     assert "model=ltx23-video" in body
@@ -134,7 +134,7 @@ def test_ltx23_video_client_cli_passes_arguments(monkeypatch, tmp_path: Path) ->
             "--output-dir",
             str(output_dir),
             "--base-url",
-            "http://server:8000",
+            "http://server:8866",
             "--token",
             "abc",
             "--negative-prompt",
@@ -168,7 +168,7 @@ def test_ltx23_video_client_cli_passes_arguments(monkeypatch, tmp_path: Path) ->
         {
             "args": ("cinematic shrine video", output_dir),
             "kwargs": {
-                "base_url": "http://server:8000",
+                "base_url": "http://server:8866",
                 "token": "abc",
                 "negative_prompt": "low quality",
                 "seconds": 3,

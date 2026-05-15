@@ -7,7 +7,7 @@ def test_default_config_targets_known_local_audio_models() -> None:
     settings = load_config(None)
 
     assert settings.host == "127.0.0.1"
-    assert settings.port == 8000
+    assert settings.port == 8866
     assert settings.api_token == DEFAULT_API_TOKEN
     assert settings.models.voxcpm2_tts.path == Path("/mnt/d/Models/TTS/VoxCPM2")
     assert settings.models.faster_whisper_large_v3.path == Path(

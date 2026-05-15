@@ -16,13 +16,13 @@ ZImage text-to-image client for ServerFactory.
 
 Copy this single file to a downstream project and call it directly:
 
-    python zimage-t2i.py --prompt "quiet mountain shrine at dusk" --output-dir outputs --base-url http://127.0.0.1:8000
+    python zimage-t2i.py --prompt "quiet mountain shrine at dusk" --output-dir outputs --base-url http://127.0.0.1:8866
 
 The client writes generated images into output-dir and saves the full response as run_manifest.json.
 """
 
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = "http://127.0.0.1:8866"
 TOKEN = "serverfactory-token"
 MODEL = "zimage-t2i"
 

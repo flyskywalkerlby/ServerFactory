@@ -44,13 +44,13 @@ def test_voxcpm2_client_generates_wav_with_default_token(tmp_path: Path) -> None
     opener = FakeOpener(FakeResponse(b"fake-wav"))
     output_path = tmp_path / "out.wav"
 
-    result = module.generate("到！", output_path, base_url="http://server:8000", opener=opener)
+    result = module.generate("到！", output_path, base_url="http://server:8866", opener=opener)
 
     request = opener.requests[0]["request"]
     payload = json.loads(request.data.decode("utf-8"))
     assert result == output_path
     assert output_path.read_bytes() == b"fake-wav"
-    assert request.full_url == "http://server:8000/v1/audio/speech"
+    assert request.full_url == "http://server:8866/v1/audio/speech"
     assert request.headers["Authorization"] == "Bearer serverfactory-token"
     assert request.headers["Content-type"] == "application/json"
     assert payload == {
@@ -87,7 +87,7 @@ def test_voxcpm2_default_opener_passes_timeout_as_keyword(monkeypatch) -> None:
         return FakeResponse(b"fake-wav")
 
     monkeypatch.setattr(module, "urlopen", fake_urlopen)
-    request = module.Request("http://127.0.0.1:8000/v1/audio/speech")
+    request = module.Request("http://127.0.0.1:8866/v1/audio/speech")
 
     with module._default_open(request, 12.0) as response:
         assert response.read() == b"fake-wav"
@@ -113,7 +113,7 @@ def test_voxcpm2_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> Non
             "--output",
             str(output_path),
             "--base-url",
-            "http://server:8000",
+            "http://server:8866",
             "--token",
             "abc",
             "--cfg-value",
@@ -130,7 +130,7 @@ def test_voxcpm2_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> Non
         {
             "args": ("到！", output_path),
             "kwargs": {
-                "base_url": "http://server:8000",
+                "base_url": "http://server:8866",
                 "token": "abc",
                 "cfg_value": 1.5,
                 "inference_timesteps": 6,
