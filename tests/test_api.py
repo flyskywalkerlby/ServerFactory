@@ -122,6 +122,53 @@ class FakeWorkflowProvider(ProviderBase):
         }
 
 
+class FakeImageGenerationProvider(ProviderBase):
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(
+            id="fake-image-generation",
+            modality="image-generation",
+            backend="fake",
+            loaded=True,
+        )
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def generate_image(self, **kwargs: object) -> dict[str, object]:
+        self.calls.append(kwargs)
+        return {
+            "prompt_id": "prompt-1",
+            "status": {"status_str": "success"},
+            "parameters": {
+                "prompt": kwargs["prompt"],
+                "negative_prompt": kwargs["negative_prompt"],
+                "width": kwargs["width"],
+                "height": kwargs["height"],
+                "seed": kwargs["seed"],
+                "steps": kwargs["steps"],
+                "cfg": kwargs["cfg"],
+                "denoise": kwargs["denoise"],
+                "batch_size": kwargs["batch_size"],
+                "filename_prefix": kwargs["filename_prefix"],
+            },
+            "outputs": [
+                {
+                    "node_id": "22",
+                    "kind": "images",
+                    "filename": "zimage_00001_.png",
+                    "subfolder": "",
+                    "type": "output",
+                    "size_bytes": 15,
+                    "content_base64": "ZmFrZS16aW1hZ2UtcG5n",
+                }
+            ],
+        }
+
+
 def make_client(settings: Settings | None = None) -> TestClient:
     registry = ModelRegistry()
     registry.register(FakeTTSProvider())
@@ -142,6 +189,12 @@ def make_vision_client(provider: FakeVisionProvider) -> TestClient:
 
 
 def make_workflow_client(provider: FakeWorkflowProvider) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(provider)
+    return TestClient(create_app(Settings(), registry))
+
+
+def make_image_generation_client(provider: FakeImageGenerationProvider) -> TestClient:
     registry = ModelRegistry()
     registry.register(provider)
     return TestClient(create_app(Settings(), registry))
@@ -326,6 +379,77 @@ def test_comfyui_workflows_endpoint_runs_uploaded_workflow() -> None:
                 "type": "output",
                 "size_bytes": 16,
                 "content_base64": "ZmFrZS1pbWFnZS1ieXRlcw==",
+            }
+        ],
+    }
+
+
+def test_image_generations_endpoint_runs_zimage_provider() -> None:
+    provider = FakeImageGenerationProvider()
+    client = make_image_generation_client(provider)
+
+    response = client.post(
+        "/v1/images/generations",
+        data={
+            "model": "fake-image-generation",
+            "prompt": "quiet mountain shrine at dusk",
+            "negative_prompt": "low quality",
+            "width": "1024",
+            "height": "576",
+            "seed": "12345",
+            "steps": "12",
+            "cfg": "1.5",
+            "denoise": "0.9",
+            "batch_size": "2",
+            "filename_prefix": "serverfactory/zimage/test",
+            "return_files": "true",
+            "timeout": "33",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls == [
+        {
+            "prompt": "quiet mountain shrine at dusk",
+            "negative_prompt": "low quality",
+            "width": 1024,
+            "height": 576,
+            "seed": 12345,
+            "steps": 12,
+            "cfg": 1.5,
+            "denoise": 0.9,
+            "batch_size": 2,
+            "filename_prefix": "serverfactory/zimage/test",
+            "return_files": True,
+            "timeout": 33.0,
+        }
+    ]
+    assert response.json() == {
+        "model": "fake-image-generation",
+        "prompt_id": "prompt-1",
+        "status": {"status_str": "success"},
+        "parameters": {
+            "prompt": "quiet mountain shrine at dusk",
+            "negative_prompt": "low quality",
+            "width": 1024,
+            "height": 576,
+            "seed": 12345,
+            "steps": 12,
+            "cfg": 1.5,
+            "denoise": 0.9,
+            "batch_size": 2,
+            "filename_prefix": "serverfactory/zimage/test",
+        },
+        "outputs": [
+            {
+                "node_id": "22",
+                "kind": "images",
+                "filename": "zimage_00001_.png",
+                "subfolder": "",
+                "type": "output",
+                "size_bytes": 15,
+                "content_base64": "ZmFrZS16aW1hZ2UtcG5n",
             }
         ],
     }

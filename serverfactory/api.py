@@ -138,6 +138,47 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
         )
         return JSONResponse(_image_segments_payload(model, prompt, payload))
 
+    @app.post("/v1/images/generations", dependencies=[Depends(require_auth)])
+    async def image_generations(
+        model: Annotated[str, Form()],
+        prompt: Annotated[str, Form()],
+        negative_prompt: Annotated[str | None, Form()] = None,
+        width: Annotated[int | None, Form()] = None,
+        height: Annotated[int | None, Form()] = None,
+        seed: Annotated[int | None, Form()] = None,
+        steps: Annotated[int | None, Form()] = None,
+        cfg: Annotated[float | None, Form()] = None,
+        denoise: Annotated[float | None, Form()] = None,
+        batch_size: Annotated[int | None, Form()] = None,
+        filename_prefix: Annotated[str | None, Form()] = None,
+        return_files: Annotated[bool, Form()] = True,
+        timeout: Annotated[float | None, Form()] = None,
+    ) -> JSONResponse:
+        provider = _provider_for(registry, model, "image-generation")
+        generate_image = getattr(provider, "generate_image", None)
+        if generate_image is None:
+            raise APIError(
+                400,
+                "unsupported_model",
+                f"Model '{model}' does not support image generation.",
+            )
+
+        payload = generate_image(
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            width=width,
+            height=height,
+            seed=seed,
+            steps=steps,
+            cfg=cfg,
+            denoise=denoise,
+            batch_size=batch_size,
+            filename_prefix=filename_prefix,
+            return_files=return_files,
+            timeout=timeout,
+        )
+        return JSONResponse({"model": model, **payload})
+
     @app.post("/v1/comfyui/workflows", dependencies=[Depends(require_auth)])
     async def comfyui_workflows(
         workflow: Annotated[UploadFile, File()],

@@ -14,6 +14,7 @@ from serverfactory.providers.faster_whisper import FasterWhisperProvider
 from serverfactory.providers.indextts2 import IndexTTS2Provider
 from serverfactory.providers.sam3_image import Sam3ImageProvider
 from serverfactory.providers.voxcpm2 import VoxCPM2Provider
+from serverfactory.providers.zimage_t2i import ZImageT2IProvider
 from serverfactory.registry import ModelRegistry
 
 
@@ -33,6 +34,7 @@ def build_default_registry(settings: Settings) -> ModelRegistry:
     registry.register(IndexTTS2Provider(settings.models.indextts2))
     registry.register(Sam3ImageProvider(settings.models.sam3_image))
     registry.register(VoxCPM2Provider(settings.models.voxcpm2_tts))
+    registry.register(ZImageT2IProvider(settings.models.zimage_t2i))
     return registry
 
 
