@@ -14,6 +14,7 @@ from serverfactory.registry import ModelRegistry
 class FakeTTSProvider(ProviderBase):
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
+        self.unload_calls = 0
 
     @property
     def metadata(self) -> ModelMetadata:
@@ -31,6 +32,16 @@ class FakeTTSProvider(ProviderBase):
     def synthesize(self, text: str, **kwargs: object) -> tuple[bytes, str]:
         self.calls.append({"text": text, **kwargs})
         return f"wav:{text}:{kwargs.get('cfg_value')}".encode(), "audio/wav"
+
+    def unload(self) -> dict[str, object]:
+        self.unload_calls += 1
+        return {
+            "ok": True,
+            "backend": "fake",
+            "action": "unload",
+            "loaded_before": True,
+            "loaded_after": False,
+        }
 
 
 class FakeASRProvider(ProviderBase):
@@ -282,6 +293,64 @@ def test_model_health_returns_provider_health() -> None:
 
     assert response.status_code == 200
     assert response.json() == {"model": "fake-tts", "health": {"ok": True}}
+
+
+def test_model_unload_returns_provider_unload_result() -> None:
+    provider = FakeTTSProvider()
+    client = make_tts_client(provider)
+
+    response = client.post("/v1/models/fake-tts/unload", headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    assert provider.unload_calls == 1
+    assert response.json() == {
+        "model": "fake-tts",
+        "unload": {
+            "ok": True,
+            "backend": "fake",
+            "action": "unload",
+            "loaded_before": True,
+            "loaded_after": False,
+        },
+    }
+
+
+def test_all_models_unload_returns_each_provider_result() -> None:
+    tts = FakeTTSProvider()
+    registry = ModelRegistry()
+    registry.register(tts)
+    registry.register(FakeASRProvider())
+    client = TestClient(create_app(Settings(), registry))
+
+    response = client.post("/v1/models/unload", headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    assert tts.unload_calls == 1
+    assert response.json() == {
+        "object": "list",
+        "data": [
+            {
+                "model": "fake-asr",
+                "unload": {
+                    "ok": True,
+                    "backend": "fake",
+                    "action": "noop",
+                    "loaded_before": True,
+                    "loaded_after": True,
+                },
+            },
+            {
+                "model": "fake-tts",
+                "unload": {
+                    "ok": True,
+                    "backend": "fake",
+                    "action": "unload",
+                    "loaded_before": True,
+                    "loaded_after": False,
+                },
+            },
+        ],
+    }
 
 
 def test_transcriptions_endpoint_returns_segments() -> None:

@@ -73,6 +73,21 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
         provider = registry.get(model_id)
         return {"model": model_id, "health": provider.health()}
 
+    @app.post("/v1/models/unload", dependencies=[Depends(require_auth)])
+    async def unload_all_models() -> dict[str, object]:
+        return {
+            "object": "list",
+            "data": [
+                {"model": model.id, "unload": registry.get(model.id).unload()}
+                for model in registry.list_models()
+            ],
+        }
+
+    @app.post("/v1/models/{model_id}/unload", dependencies=[Depends(require_auth)])
+    async def unload_model(model_id: str) -> dict[str, object]:
+        provider = registry.get(model_id)
+        return {"model": model_id, "unload": provider.unload()}
+
     @app.post("/v1/audio/speech", dependencies=[Depends(require_auth)])
     async def speech(request: SpeechRequest) -> Response:
         provider = _provider_for(registry, request.model, "tts")
