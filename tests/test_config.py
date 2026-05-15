@@ -38,6 +38,16 @@ def test_default_config_targets_known_local_audio_models() -> None:
     assert settings.models.sam3_image.resolution == 1008
     assert settings.models.sam3_image.confidence_threshold == 0.35
     assert settings.models.sam3_image.use_autocast is True
+    assert settings.models.comfyui_workflow.server == "http://127.0.0.1:8188"
+    assert settings.models.comfyui_workflow.windows_bridge is True
+    assert settings.models.comfyui_workflow.scripts_root == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/scripts"
+    )
+    assert settings.models.comfyui_workflow.input_root == Path(
+        "/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input"
+    )
+    assert settings.models.comfyui_workflow.timeout == 7200.0
+    assert settings.models.comfyui_workflow.poll_interval == 1.0
 
 
 def test_config_can_be_overridden_from_yaml(tmp_path: Path) -> None:
@@ -78,6 +88,13 @@ models:
     resolution: 768
     confidence_threshold: 0.42
     use_autocast: false
+  comfyui_workflow:
+    server: http://comfy:8188
+    windows_bridge: false
+    scripts_root: /scripts/comfyui
+    input_root: /comfy/input
+    timeout: 33
+    poll_interval: 0.25
 """,
         encoding="utf-8",
     )
@@ -113,3 +130,9 @@ models:
     assert settings.models.sam3_image.resolution == 768
     assert settings.models.sam3_image.confidence_threshold == 0.42
     assert settings.models.sam3_image.use_autocast is False
+    assert settings.models.comfyui_workflow.server == "http://comfy:8188"
+    assert settings.models.comfyui_workflow.windows_bridge is False
+    assert settings.models.comfyui_workflow.scripts_root == Path("/scripts/comfyui")
+    assert settings.models.comfyui_workflow.input_root == Path("/comfy/input")
+    assert settings.models.comfyui_workflow.timeout == 33.0
+    assert settings.models.comfyui_workflow.poll_interval == 0.25

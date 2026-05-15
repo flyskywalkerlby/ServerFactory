@@ -39,3 +39,10 @@ models:
     resolution: 1008
     confidence_threshold: 0.35
     use_autocast: true
+  comfyui_workflow:
+    server: http://127.0.0.1:8188
+    windows_bridge: true
+    scripts_root: /home/lby/GitHub/NovelToAnime/server/comfyui/scripts
+    input_root: /mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input
+    timeout: 7200
+    poll_interval: 1

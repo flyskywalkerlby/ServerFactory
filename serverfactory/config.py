@@ -56,11 +56,22 @@ class Sam3ImageConfig:
 
 
 @dataclass(frozen=True)
+class ComfyUIWorkflowConfig:
+    server: str = "http://127.0.0.1:8188"
+    windows_bridge: bool = True
+    scripts_root: Path = Path("/home/lby/GitHub/NovelToAnime/server/comfyui/scripts")
+    input_root: Path = Path("/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input")
+    timeout: float = 7200.0
+    poll_interval: float = 1.0
+
+
+@dataclass(frozen=True)
 class ModelsConfig:
     voxcpm2_tts: VoxCPM2Config = field(default_factory=VoxCPM2Config)
     faster_whisper_large_v3: FasterWhisperConfig = field(default_factory=FasterWhisperConfig)
     indextts2: IndexTTS2Config = field(default_factory=IndexTTS2Config)
     sam3_image: Sam3ImageConfig = field(default_factory=Sam3ImageConfig)
+    comfyui_workflow: ComfyUIWorkflowConfig = field(default_factory=ComfyUIWorkflowConfig)
 
 
 @dataclass(frozen=True)
@@ -113,6 +124,10 @@ def _apply_settings(settings: Settings, raw: dict[str, Any]) -> Settings:
             sam3_image=_apply_sam3_image(
                 settings.models.sam3_image,
                 _mapping(models_raw.get("sam3_image") or {}, "models.sam3_image"),
+            ),
+            comfyui_workflow=_apply_comfyui_workflow(
+                settings.models.comfyui_workflow,
+                _mapping(models_raw.get("comfyui_workflow") or {}, "models.comfyui_workflow"),
             ),
         ),
     )
@@ -176,6 +191,20 @@ def _apply_sam3_image(config: Sam3ImageConfig, raw: dict[str, Any]) -> Sam3Image
         resolution=int(raw.get("resolution", config.resolution)),
         confidence_threshold=float(raw.get("confidence_threshold", config.confidence_threshold)),
         use_autocast=bool(raw.get("use_autocast", config.use_autocast)),
+    )
+
+
+def _apply_comfyui_workflow(
+    config: ComfyUIWorkflowConfig, raw: dict[str, Any]
+) -> ComfyUIWorkflowConfig:
+    return replace(
+        config,
+        server=str(raw.get("server", config.server)),
+        windows_bridge=bool(raw.get("windows_bridge", config.windows_bridge)),
+        scripts_root=Path(raw.get("scripts_root", config.scripts_root)),
+        input_root=Path(raw.get("input_root", config.input_root)),
+        timeout=float(raw.get("timeout", config.timeout)),
+        poll_interval=float(raw.get("poll_interval", config.poll_interval)),
     )
 
 
