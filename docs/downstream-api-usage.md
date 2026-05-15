@@ -168,6 +168,8 @@ python comfyui-workflow.py \
 | 服务健康检查 | GET | `/health` | 判断 API 服务是否在线 |
 | 模型列表 | GET | `/v1/models` | 查看当前可用模型 |
 | 单模型健康检查 | GET | `/v1/models/{model}/health` | 查看指定模型路径和加载状态 |
+| 单模型卸载 | POST | `/v1/models/{model}/unload` | 释放指定模型占用的内存或显存 |
+| 全部模型卸载 | POST | `/v1/models/unload` | 释放所有已注册模型 |
 | 文本转语音 | POST | `/v1/audio/speech` | 输入文本，返回 WAV 音频 |
 | 语音转文字 | POST | `/v1/audio/transcriptions` | 上传音频文件，返回识别文本和分段 |
 | 图片分割 | POST | `/v1/images/segments` | 上传图片和文本 prompt，返回 box、score、mask |
@@ -717,7 +719,80 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 14. 错误返回格式
+## 14. 模型卸载
+
+### 卸载单个模型
+
+请求：
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/models/zimage-t2i/unload \
+  -H 'Authorization: Bearer serverfactory-token'
+```
+
+成功返回示例：
+
+```json
+{
+  "model": "zimage-t2i",
+  "unload": {
+    "ok": true,
+    "backend": "comfyui",
+    "action": "free_memory",
+    "loaded_before": true,
+    "loaded_after": false
+  }
+}
+```
+
+### 卸载全部模型
+
+请求：
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/models/unload \
+  -H 'Authorization: Bearer serverfactory-token'
+```
+
+成功返回示例：
+
+```json
+{
+  "object": "list",
+  "data": [
+    {
+      "model": "zimage-t2i",
+      "unload": {
+        "ok": true
+      }
+    }
+  ]
+}
+```
+
+### 卸载语义
+
+本地常驻模型会释放 ServerFactory 进程里的 Python 引用，并尝试清理 CUDA cache：
+
+```text
+voxcpm2-tts
+faster-whisper-large-v3
+sam3-image
+indextts2 in_process
+```
+
+`indextts2` 默认是 subprocess 模式，通常没有常驻模型，卸载返回 `noop`。
+
+ComfyUI-backed 模型会调用固定 ComfyUI `8188` 的 `/free`：
+
+```text
+zimage-t2i
+comfyui-workflow
+```
+
+因为当前只有一个固定 ComfyUI server，卸载任意 ComfyUI-backed 模型都会释放整个 ComfyUI 模型缓存。这是预期行为，避免多个 ComfyUI 模型同时占显存。
+
+## 15. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -742,13 +817,14 @@ GET /v1/models/faster-whisper-large-v3/health
 | 504 | `workflow_timeout` | ComfyUI workflow 超时 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 15. 调用建议
+## 16. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。
 - SAM3 返回的是 JSON，mask 在 `mask_png_base64` 字段里；直接用 client 会自动写成 PNG 文件。
 - ZImage 返回的是 JSON，图片在 `content_base64` 字段里；直接用 client 会自动写成 PNG 文件。
 - ComfyUI workflow 可能耗时很长；下游 `--request-timeout` 应设置到覆盖完整生成时长。
+- 显存紧张时，生成结束后可以调用 `/v1/models/zimage-t2i/unload` 或 `/v1/models/unload`。
 - ASR 上传文件建议优先使用 WAV；其他格式是否可用取决于服务端音频解码环境。
 - 长文本 TTS 和长音频 ASR 都可能耗时较长，下游请求超时时间建议设置到数分钟级。
 - 当前每个模型 provider 内部串行执行请求，适合先保证稳定性；高并发场景后续再加队列或 worker。

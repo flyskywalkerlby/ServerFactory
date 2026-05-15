@@ -68,6 +68,14 @@ List models:
 curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8000/v1/models
 ```
 
+Unload a model:
+
+```bash
+curl -X POST \
+  -H 'Authorization: Bearer serverfactory-token' \
+  http://127.0.0.1:8000/v1/models/zimage-t2i/unload
+```
+
 VoxCPM2 TTS:
 
 ```bash
