@@ -12,6 +12,7 @@ from serverfactory.config import Settings, load_config
 from serverfactory.providers.comfyui_workflow import ComfyUIWorkflowProvider
 from serverfactory.providers.faster_whisper import FasterWhisperProvider
 from serverfactory.providers.indextts2 import IndexTTS2Provider
+from serverfactory.providers.ltx23_video import LTX23VideoProvider
 from serverfactory.providers.sam3_image import Sam3ImageProvider
 from serverfactory.providers.voxcpm2 import VoxCPM2Provider
 from serverfactory.providers.zimage_t2i import ZImageT2IProvider
@@ -32,6 +33,7 @@ def build_default_registry(settings: Settings) -> ModelRegistry:
     registry.register(ComfyUIWorkflowProvider(settings.models.comfyui_workflow))
     registry.register(FasterWhisperProvider(settings.models.faster_whisper_large_v3))
     registry.register(IndexTTS2Provider(settings.models.indextts2))
+    registry.register(LTX23VideoProvider(settings.models.ltx23_video))
     registry.register(Sam3ImageProvider(settings.models.sam3_image))
     registry.register(VoxCPM2Provider(settings.models.voxcpm2_tts))
     registry.register(ZImageT2IProvider(settings.models.zimage_t2i))

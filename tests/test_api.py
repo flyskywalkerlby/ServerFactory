@@ -180,6 +180,53 @@ class FakeImageGenerationProvider(ProviderBase):
         }
 
 
+class FakeVideoProvider(ProviderBase):
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(
+            id="fake-video",
+            modality="video",
+            backend="fake",
+            loaded=True,
+        )
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def generate_video(self, **kwargs: object) -> dict[str, object]:
+        self.calls.append(kwargs)
+        return {
+            "prompt_id": "prompt-1",
+            "status": {"status_str": "success"},
+            "parameters": {
+                "positive_prompt": kwargs["positive_prompt"],
+                "negative_prompt": kwargs["negative_prompt"],
+                "seconds": kwargs["seconds"],
+                "frames": kwargs["frames"],
+                "fps": kwargs["fps"],
+                "width": kwargs["width"],
+                "height": kwargs["height"],
+                "seed": kwargs["seed"],
+                "steps": kwargs["steps"],
+                "filename_prefix": kwargs["filename_prefix"],
+            },
+            "outputs": [
+                {
+                    "node_id": "161",
+                    "kind": "gifs",
+                    "filename": "ltx23_00001.mp4",
+                    "subfolder": "serverfactory\\ltx23",
+                    "type": "output",
+                    "size_bytes": 14,
+                    "content_base64": "ZmFrZS1sdHgyMy1tcDQ=",
+                }
+            ],
+        }
+
+
 def make_client(settings: Settings | None = None) -> TestClient:
     registry = ModelRegistry()
     registry.register(FakeTTSProvider())
@@ -206,6 +253,12 @@ def make_workflow_client(provider: FakeWorkflowProvider) -> TestClient:
 
 
 def make_image_generation_client(provider: FakeImageGenerationProvider) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(provider)
+    return TestClient(create_app(Settings(), registry))
+
+
+def make_video_client(provider: FakeVideoProvider) -> TestClient:
     registry = ModelRegistry()
     registry.register(provider)
     return TestClient(create_app(Settings(), registry))
@@ -519,6 +572,77 @@ def test_image_generations_endpoint_runs_zimage_provider() -> None:
                 "type": "output",
                 "size_bytes": 15,
                 "content_base64": "ZmFrZS16aW1hZ2UtcG5n",
+            }
+        ],
+    }
+
+
+def test_video_generations_endpoint_runs_ltx23_provider() -> None:
+    provider = FakeVideoProvider()
+    client = make_video_client(provider)
+
+    response = client.post(
+        "/v1/videos/generations",
+        data={
+            "model": "fake-video",
+            "positive_prompt": "cinematic shrine video",
+            "negative_prompt": "low quality",
+            "seconds": "3",
+            "frames": "89",
+            "fps": "30",
+            "width": "960",
+            "height": "544",
+            "seed": "12345",
+            "steps": "10",
+            "filename_prefix": "serverfactory/ltx23/test",
+            "return_files": "true",
+            "timeout": "33",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls == [
+        {
+            "positive_prompt": "cinematic shrine video",
+            "negative_prompt": "low quality",
+            "seconds": 3,
+            "frames": 89,
+            "fps": 30.0,
+            "width": 960,
+            "height": 544,
+            "seed": 12345,
+            "steps": 10,
+            "filename_prefix": "serverfactory/ltx23/test",
+            "return_files": True,
+            "timeout": 33.0,
+        }
+    ]
+    assert response.json() == {
+        "model": "fake-video",
+        "prompt_id": "prompt-1",
+        "status": {"status_str": "success"},
+        "parameters": {
+            "positive_prompt": "cinematic shrine video",
+            "negative_prompt": "low quality",
+            "seconds": 3,
+            "frames": 89,
+            "fps": 30.0,
+            "width": 960,
+            "height": 544,
+            "seed": 12345,
+            "steps": 10,
+            "filename_prefix": "serverfactory/ltx23/test",
+        },
+        "outputs": [
+            {
+                "node_id": "161",
+                "kind": "gifs",
+                "filename": "ltx23_00001.mp4",
+                "subfolder": "serverfactory\\ltx23",
+                "type": "output",
+                "size_bytes": 14,
+                "content_base64": "ZmFrZS1sdHgyMy1tcDQ=",
             }
         ],
     }

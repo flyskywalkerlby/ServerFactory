@@ -26,6 +26,7 @@ conda run -n vllm16 python -m serverfactory.main
 | `faster-whisper-large-v3` | `vllm16` 主进程 | 本地 ASR |
 | `sam3-image` | `vllm16` 主进程 | 本地图片分割 |
 | `zimage-t2i` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
+| `ltx23-video` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
 | `comfyui-workflow` | `vllm16` 主进程调用 Windows ComfyUI API | 默认通过 PowerShell bridge 访问 `http://127.0.0.1:8188` |
 | `indextts2` | 服务端自动调用 `conda run -n indextts` | 依赖和主进程隔离，下游不用关心 |
 
@@ -84,6 +85,7 @@ clients/indextts2.py
 clients/sam3-image.py
 clients/comfyui-workflow.py
 clients/zimage-t2i.py
+clients/ltx23-video.py
 ```
 
 VoxCPM2 直接传文本：
@@ -142,6 +144,20 @@ python zimage-t2i.py \
   --output-dir zimage-outputs
 ```
 
+LTX2.3 传最终 prompt 和视频参数，返回 MP4：
+
+```bash
+python ltx23-video.py \
+  --base-url http://127.0.0.1:8000 \
+  --prompt 'A cinematic camera move through a quiet mountain shrine at dusk.' \
+  --seconds 3 \
+  --fps 30 \
+  --width 960 \
+  --height 544 \
+  --seed 20260515 \
+  --output-dir ltx23-outputs
+```
+
 ComfyUI 传 API workflow JSON，返回图片、音频等输出文件：
 
 ```bash
@@ -174,6 +190,7 @@ python comfyui-workflow.py \
 | 语音转文字 | POST | `/v1/audio/transcriptions` | 上传音频文件，返回识别文本和分段 |
 | 图片分割 | POST | `/v1/images/segments` | 上传图片和文本 prompt，返回 box、score、mask |
 | 图片生成 | POST | `/v1/images/generations` | 传 prompt 和生成参数，返回生成图片 |
+| 视频生成 | POST | `/v1/videos/generations` | 传 prompt 和视频参数，返回生成视频 |
 | ComfyUI workflow | POST | `/v1/comfyui/workflows` | 上传 ComfyUI API workflow JSON，返回生成结果 |
 
 ## 6. 健康检查
@@ -221,13 +238,6 @@ GET /v1/models
       "loaded": false
     },
     {
-      "id": "voxcpm2-tts",
-      "object": "model",
-      "modality": "tts",
-      "backend": "voxcpm",
-      "loaded": false
-    },
-    {
       "id": "indextts2",
       "object": "model",
       "modality": "tts",
@@ -235,10 +245,24 @@ GET /v1/models
       "loaded": false
     },
     {
+      "id": "ltx23-video",
+      "object": "model",
+      "modality": "video",
+      "backend": "comfyui-ltx23",
+      "loaded": false
+    },
+    {
       "id": "sam3-image",
       "object": "model",
       "modality": "vision",
       "backend": "sam3",
+      "loaded": false
+    },
+    {
+      "id": "voxcpm2-tts",
+      "object": "model",
+      "modality": "tts",
+      "backend": "voxcpm",
       "loaded": false
     },
     {
@@ -512,7 +536,113 @@ curl -X POST http://127.0.0.1:8000/v1/images/generations \
 
 直接使用 client 时，`content_base64` 会自动保存成 PNG，完整响应会保存到 `run_manifest.json`。
 
-## 11. ComfyUI Workflow
+## 11. 视频生成 LTX2.3
+
+### 基本信息
+
+| 项 | 值 |
+|---|---|
+| 方法 | POST |
+| 路径 | `/v1/videos/generations` |
+| Content-Type | `application/x-www-form-urlencoded` 或 `multipart/form-data` |
+| 返回类型 | `application/json` |
+| 当前模型 | `ltx23-video` |
+
+### 参数
+
+| 参数 | 必填 | 类型 | 默认值 | 说明 |
+|---|---:|---|---|---|
+| `model` | 是 | string | 无 | 固定传 `ltx23-video` |
+| `positive_prompt` | 是 | string | 无 | 最终送入 LTX2.3 的正向 prompt |
+| `negative_prompt` | 否 | string | `blurry, low resolution, watermark` | 负向 prompt |
+| `seconds` | 否 | integer | `3` | 视频时长秒数；未传 `frames` 时用它计算帧数 |
+| `frames` | 否 | integer | 根据 `seconds` 和 `fps` 计算 | 精确帧数，LTX 要求 `8n+1`，例如 `89` |
+| `fps` | 否 | number | `30` | 视频帧率 |
+| `width` | 否 | integer | `1280` | 输出宽度 |
+| `height` | 否 | integer | `720` | 输出高度 |
+| `seed` | 否 | integer | 随机 | 生成 seed |
+| `steps` | 否 | integer | `8` | 采样步数 |
+| `filename_prefix` | 否 | string | `serverfactory/ltx23` | ComfyUI 输出文件前缀 |
+| `return_files` | 否 | boolean | `true` | 是否把视频 base64 放进响应 |
+| `timeout` | 否 | number | 服务端配置 | 单次生成等待超时秒数 |
+
+### Client 示例
+
+```bash
+python ltx23-video.py \
+  --base-url http://127.0.0.1:8000 \
+  --prompt 'A cinematic camera move through a quiet mountain shrine at dusk.' \
+  --seconds 3 \
+  --fps 30 \
+  --width 960 \
+  --height 544 \
+  --seed 20260515 \
+  --output-dir ltx23-outputs
+```
+
+只想看任务元数据、不把 MP4 放进 HTTP 响应：
+
+```bash
+python ltx23-video.py \
+  --base-url http://127.0.0.1:8000 \
+  --prompt 'A cinematic camera move through a quiet mountain shrine at dusk.' \
+  --seconds 3 \
+  --fps 30 \
+  --output-dir ltx23-outputs \
+  --no-return-files
+```
+
+### curl 示例
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/videos/generations \
+  -H 'Authorization: Bearer serverfactory-token' \
+  -F model=ltx23-video \
+  -F positive_prompt='A cinematic camera move through a quiet mountain shrine at dusk.' \
+  -F seconds=3 \
+  -F fps=30 \
+  -F width=960 \
+  -F height=544 \
+  -F seed=20260515
+```
+
+### 成功返回示例
+
+```json
+{
+  "model": "ltx23-video",
+  "prompt_id": "prompt-1",
+  "status": {
+    "status_str": "success"
+  },
+  "parameters": {
+    "positive_prompt": "...",
+    "negative_prompt": "blurry, low resolution, watermark",
+    "frames": 89,
+    "fps": 30.0,
+    "width": 960,
+    "height": 544,
+    "seed": 20260515,
+    "steps": 8,
+    "filename_prefix": "serverfactory/ltx23"
+  },
+  "outputs": [
+    {
+      "node_id": "161",
+      "kind": "gifs",
+      "filename": "ltx23_00001.mp4",
+      "subfolder": "serverfactory\\ltx23",
+      "type": "output",
+      "size_bytes": 1234567,
+      "content_base64": "..."
+    }
+  ]
+}
+```
+
+直接使用 client 时，`content_base64` 会自动保存成 MP4，完整响应会保存到 `run_manifest.json`。
+
+## 12. ComfyUI Workflow
 
 ### 基本信息
 
@@ -598,7 +728,7 @@ curl -X POST http://127.0.0.1:8000/v1/comfyui/workflows \
 
 直接使用 client 时，`content_base64` 会自动保存成输出文件，完整响应会保存到 `run_manifest.json`。
 
-## 12. 语音转文字 ASR
+## 13. 语音转文字 ASR
 
 ### 基本信息
 
@@ -685,7 +815,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 | `end` | number | 结束时间，单位秒 |
 | `text` | string | 该分段文本 |
 
-## 13. 模型健康检查
+## 14. 模型健康检查
 
 请求：
 
@@ -694,6 +824,7 @@ GET /v1/models/voxcpm2-tts/health
 GET /v1/models/indextts2/health
 GET /v1/models/sam3-image/health
 GET /v1/models/zimage-t2i/health
+GET /v1/models/ltx23-video/health
 GET /v1/models/comfyui-workflow/health
 GET /v1/models/faster-whisper-large-v3/health
 ```
@@ -719,7 +850,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 14. 模型卸载
+## 15. 模型卸载
 
 ### 卸载单个模型
 
@@ -787,12 +918,13 @@ ComfyUI-backed 模型会调用固定 ComfyUI `8188` 的 `/free`：
 
 ```text
 zimage-t2i
+ltx23-video
 comfyui-workflow
 ```
 
 因为当前只有一个固定 ComfyUI server，卸载任意 ComfyUI-backed 模型都会释放整个 ComfyUI 模型缓存。这是预期行为，避免多个 ComfyUI 模型同时占显存。
 
-## 15. 错误返回格式
+## 16. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -811,20 +943,23 @@ comfyui-workflow
 |---:|---|---|
 | 400 | `unsupported_model` / `wrong_modality` | 参数或模型用途不对 |
 | 400 | `invalid_workflow` / `missing_workflow_input` | ComfyUI workflow JSON 无效，或输入文件路径不存在 |
+| 400 | `invalid_video_request` | LTX2.3 参数无效，例如 `frames` 不是 `8n+1` |
 | 401 | `unauthorized` | 缺少 token 或 token 错误 |
 | 404 | `unknown_model` | 模型 ID 不存在 |
 | 422 | FastAPI validation error | 必填参数缺失或类型错误 |
 | 504 | `workflow_timeout` | ComfyUI workflow 超时 |
+| 504 | `video_generation_timeout` | 视频生成超时 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 16. 调用建议
+## 17. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。
 - SAM3 返回的是 JSON，mask 在 `mask_png_base64` 字段里；直接用 client 会自动写成 PNG 文件。
 - ZImage 返回的是 JSON，图片在 `content_base64` 字段里；直接用 client 会自动写成 PNG 文件。
+- LTX2.3 返回的是 JSON，视频在 `content_base64` 字段里；直接用 client 会自动写成 MP4 文件。
 - ComfyUI workflow 可能耗时很长；下游 `--request-timeout` 应设置到覆盖完整生成时长。
-- 显存紧张时，生成结束后可以调用 `/v1/models/zimage-t2i/unload` 或 `/v1/models/unload`。
+- 显存紧张时，生成结束后可以调用 `/v1/models/zimage-t2i/unload`、`/v1/models/ltx23-video/unload` 或 `/v1/models/unload`。
 - ASR 上传文件建议优先使用 WAV；其他格式是否可用取决于服务端音频解码环境。
 - 长文本 TTS 和长音频 ASR 都可能耗时较长，下游请求超时时间建议设置到数分钟级。
 - 当前每个模型 provider 内部串行执行请求，适合先保证稳定性；高并发场景后续再加队列或 worker。

@@ -194,6 +194,53 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
         )
         return JSONResponse({"model": model, **payload})
 
+    @app.post("/v1/videos/generations", dependencies=[Depends(require_auth)])
+    async def video_generations(
+        model: Annotated[str, Form()],
+        positive_prompt: Annotated[str, Form()],
+        negative_prompt: Annotated[str | None, Form()] = None,
+        seconds: Annotated[int | None, Form()] = None,
+        frames: Annotated[int | None, Form()] = None,
+        fps: Annotated[float | None, Form()] = None,
+        width: Annotated[int | None, Form()] = None,
+        height: Annotated[int | None, Form()] = None,
+        seed: Annotated[int | None, Form()] = None,
+        steps: Annotated[int | None, Form()] = None,
+        filename_prefix: Annotated[str | None, Form()] = None,
+        return_files: Annotated[bool, Form()] = True,
+        timeout: Annotated[float | None, Form()] = None,
+    ) -> JSONResponse:
+        provider = _provider_for(registry, model, "video")
+        generate_video = getattr(provider, "generate_video", None)
+        if generate_video is None:
+            raise APIError(
+                400,
+                "unsupported_model",
+                f"Model '{model}' does not support video generation.",
+            )
+
+        try:
+            payload = generate_video(
+                positive_prompt=positive_prompt,
+                negative_prompt=negative_prompt,
+                seconds=seconds,
+                frames=frames,
+                fps=fps,
+                width=width,
+                height=height,
+                seed=seed,
+                steps=steps,
+                filename_prefix=filename_prefix,
+                return_files=return_files,
+                timeout=timeout,
+            )
+        except ValueError as exc:
+            raise APIError(400, "invalid_video_request", str(exc)) from exc
+        except TimeoutError as exc:
+            raise APIError(504, "video_generation_timeout", str(exc)) from exc
+
+        return JSONResponse({"model": model, **payload})
+
     @app.post("/v1/comfyui/workflows", dependencies=[Depends(require_auth)])
     async def comfyui_workflows(
         workflow: Annotated[UploadFile, File()],

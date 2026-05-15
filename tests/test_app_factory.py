@@ -11,6 +11,7 @@ def test_build_default_registry_registers_local_audio_models() -> None:
         "comfyui-workflow",
         "faster-whisper-large-v3",
         "indextts2",
+        "ltx23-video",
         "sam3-image",
         "voxcpm2-tts",
         "zimage-t2i",
