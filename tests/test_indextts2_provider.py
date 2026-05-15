@@ -20,6 +20,27 @@ class FakeIndexTTS2:
         return str(output_path)
 
 
+class FakeIndexTTS2Worker:
+    def __init__(self) -> None:
+        self.infer_calls: list[dict[str, object]] = []
+        self.close_calls = 0
+        self.pid = 1234
+        self.alive = True
+
+    @property
+    def is_alive(self) -> bool:
+        return self.alive
+
+    def infer(self, payload: dict[str, object]) -> None:
+        self.infer_calls.append(payload)
+        output_path = Path(str(payload["output_path"]))
+        output_path.write_bytes(f"fake-worker-index-wav-{len(self.infer_calls)}".encode())
+
+    def close(self) -> None:
+        self.close_calls += 1
+        self.alive = False
+
+
 def test_indextts2_provider_lazy_loads_and_returns_wav_bytes(tmp_path: Path) -> None:
     fake_model = FakeIndexTTS2()
     config = IndexTTS2Config(
@@ -63,6 +84,44 @@ def test_indextts2_provider_lazy_loads_and_returns_wav_bytes(tmp_path: Path) -> 
     assert not Path(str(call["output_path"])).exists()
 
 
+def test_indextts2_provider_loads_worker_and_reuses_it_for_requests(tmp_path: Path) -> None:
+    fake_worker = FakeIndexTTS2Worker()
+    created_configs = []
+    provider = IndexTTS2Provider(
+        IndexTTS2Config(
+            path=tmp_path / "model",
+            vendor_root=tmp_path / "vendor",
+            runtime="worker",
+            emo_alpha=0.55,
+            max_text_tokens_per_segment=120,
+        ),
+        worker_factory=lambda cfg: created_configs.append(cfg) or fake_worker,
+    )
+
+    load_result = provider.load()
+    first_audio, first_media_type = provider.synthesize("第一句", prompt_wav="/tmp/prompt.wav")
+    second_audio, second_media_type = provider.synthesize("第二句", prompt_wav="/tmp/prompt.wav")
+
+    assert load_result == {
+        "ok": True,
+        "backend": "indextts2",
+        "action": "load",
+        "loaded_before": False,
+        "loaded_after": True,
+        "runtime": "worker",
+        "worker_pid": 1234,
+    }
+    assert first_audio == b"fake-worker-index-wav-1"
+    assert second_audio == b"fake-worker-index-wav-2"
+    assert first_media_type == "audio/wav"
+    assert second_media_type == "audio/wav"
+    assert provider.metadata.loaded is True
+    assert len(created_configs) == 1
+    assert len(fake_worker.infer_calls) == 2
+    assert fake_worker.infer_calls[0]["text"] == "第一句"
+    assert fake_worker.infer_calls[1]["text"] == "第二句"
+
+
 def test_indextts2_provider_uses_config_defaults(tmp_path: Path) -> None:
     fake_model = FakeIndexTTS2()
     provider = IndexTTS2Provider(
@@ -98,6 +157,7 @@ def test_indextts2_provider_runs_default_subprocess_runtime(tmp_path: Path) -> N
         IndexTTS2Config(
             path=tmp_path / "model",
             vendor_root=tmp_path / "vendor",
+            runtime="subprocess",
             conda_env="indextts-test",
             conda_executable="/opt/conda/bin/conda",
             runner_timeout_seconds=12.0,
@@ -153,7 +213,11 @@ def test_indextts2_provider_surfaces_subprocess_failures(tmp_path: Path) -> None
         return CompletedProcess(command, 1, stdout="", stderr="runtime exploded")
 
     provider = IndexTTS2Provider(
-        IndexTTS2Config(path=tmp_path / "model", vendor_root=tmp_path / "vendor"),
+        IndexTTS2Config(
+            path=tmp_path / "model",
+            vendor_root=tmp_path / "vendor",
+            runtime="subprocess",
+        ),
         command_runner=fake_runner,
     )
 

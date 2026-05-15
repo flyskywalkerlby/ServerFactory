@@ -14,6 +14,7 @@ ENDPOINTS = [
     {"method": "GET", "path": "/v1/help", "auth_required": True, "description": "Machine-readable help payload."},
     {"method": "GET", "path": "/v1/models", "auth_required": True, "description": "List registered models."},
     {"method": "GET", "path": "/v1/models/{model}/health", "auth_required": True, "description": "Inspect model paths and loaded state."},
+    {"method": "POST", "path": "/v1/models/{model}/load", "auth_required": True, "description": "Preload a model if the provider supports it."},
     {"method": "POST", "path": "/v1/models/{model}/unload", "auth_required": True, "description": "Unload a model or free the shared ComfyUI cache."},
     {"method": "POST", "path": "/v1/models/unload", "auth_required": True, "description": "Unload every registered model."},
     {"method": "POST", "path": "/v1/audio/speech", "auth_required": True, "description": "Text-to-speech."},
@@ -199,6 +200,7 @@ def build_help_payload(
             "All /v1 routes require bearer-token auth.",
             "ComfyUI-backed model servers use the fixed ComfyUI backend configured in ServerFactory.",
             "Use /v1/models/{model}/unload or /v1/models/unload to release loaded model memory.",
+            "Use /v1/models/{model}/load to preload persistent providers such as indextts2.",
         ],
     }
 
@@ -274,6 +276,7 @@ def _model_help_payload(model: Any, *, base_url: str) -> dict[str, Any]:
         "description": payload["description"],
         "defaults": payload["defaults"],
         "health": f"/v1/models/{model.id}/health",
+        "load": f"/v1/models/{model.id}/load",
         "unload": f"/v1/models/{model.id}/unload",
         "usage": usage,
     }
@@ -298,7 +301,7 @@ def _model_html(model: dict[str, Any]) -> str:
       <p>Endpoint: <code>{escape(usage.get('method', ''))} {escape(usage.get('endpoint', ''))}</code></p>
       <p>Required: <code>{escape(required)}</code></p>
       <p>Optional: <code>{escape(optional)}</code></p>
-      <p>Health: <code>{escape(model['health'])}</code>; unload: <code>{escape(model['unload'])}</code></p>
+      <p>Health: <code>{escape(model['health'])}</code>; load: <code>{escape(model['load'])}</code>; unload: <code>{escape(model['unload'])}</code></p>
       {client_line}
     </article>
     """

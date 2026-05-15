@@ -36,6 +36,16 @@ class ProviderBase(ABC):
             "loaded_after": loaded,
         }
 
+    def load(self) -> dict[str, object]:
+        loaded = self.metadata.loaded
+        return {
+            "ok": True,
+            "backend": self.metadata.backend,
+            "action": "noop",
+            "loaded_before": loaded,
+            "loaded_after": loaded,
+        }
+
 
 def release_python_memory() -> None:
     gc.collect()

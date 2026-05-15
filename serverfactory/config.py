@@ -37,7 +37,7 @@ class IndexTTS2Config:
     device: str = "cuda:0"
     use_fp16: bool = False
     use_cuda_kernel: bool = False
-    runtime: str = "subprocess"
+    runtime: str = "worker"
     conda_env: str = "indextts"
     conda_executable: str = "conda"
     runner_timeout_seconds: float = 900.0

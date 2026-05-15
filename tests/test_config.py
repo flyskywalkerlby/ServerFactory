@@ -22,7 +22,7 @@ def test_default_config_targets_known_local_audio_models() -> None:
     assert settings.models.indextts2.device == "cuda:0"
     assert settings.models.indextts2.use_fp16 is False
     assert settings.models.indextts2.use_cuda_kernel is False
-    assert settings.models.indextts2.runtime == "subprocess"
+    assert settings.models.indextts2.runtime == "worker"
     assert settings.models.indextts2.conda_env == "indextts"
     assert settings.models.indextts2.conda_executable == "conda"
     assert settings.models.indextts2.runner_timeout_seconds == 900.0

@@ -28,7 +28,7 @@ conda run -n vllm16 python -m serverfactory.main
 | `zimage-t2i` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
 | `ltx23-video` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
 | `comfyui-workflow` | `vllm16` 主进程调用 Windows ComfyUI API | 默认通过 PowerShell bridge 访问 `http://127.0.0.1:8188` |
-| `indextts2` | 服务端自动调用 `conda run -n indextts` | 依赖和主进程隔离，下游不用关心 |
+| `indextts2` | 服务端启动常驻 `indextts` worker | 依赖和主进程隔离，模型可保持加载，下游不用关心 |
 
 下游 client 不需要安装模型环境，也不需要 `vllm16`。只要能访问 ServerFactory 的 HTTP 地址，并能运行普通 Python 脚本即可。
 
@@ -83,7 +83,7 @@ curl -H 'Authorization: Bearer serverfactory-token' \
 http://127.0.0.1:8866/help
 ```
 
-这个页面会列出当前模型、每个模型对应的 endpoint、必填参数、可选参数、client 命令、health 和 unload 地址。
+这个页面会列出当前模型、每个模型对应的 endpoint、必填参数、可选参数、client 命令、health、load 和 unload 地址。
 
 程序也可以读取 JSON 版本：
 
@@ -210,6 +210,7 @@ python comfyui-workflow.py \
 | JSON 帮助 | GET | `/v1/help` | 程序读取模型用法说明 |
 | 模型列表 | GET | `/v1/models` | 查看当前可用模型 |
 | 单模型健康检查 | GET | `/v1/models/{model}/health` | 查看指定模型路径和加载状态 |
+| 单模型加载 | POST | `/v1/models/{model}/load` | 预加载指定模型，适合先挂好 `indextts2` |
 | 单模型卸载 | POST | `/v1/models/{model}/unload` | 释放指定模型占用的内存或显存 |
 | 全部模型卸载 | POST | `/v1/models/unload` | 释放所有已注册模型 |
 | 文本转语音 | POST | `/v1/audio/speech` | 输入文本，返回 WAV 音频 |
@@ -876,7 +877,35 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 16. 模型卸载
+## 16. 模型加载和卸载
+
+### 预加载单个模型
+
+请求：
+
+```bash
+curl -X POST http://127.0.0.1:8866/v1/models/indextts2/load \
+  -H 'Authorization: Bearer serverfactory-token'
+```
+
+成功返回示例：
+
+```json
+{
+  "model": "indextts2",
+  "load": {
+    "ok": true,
+    "backend": "indextts2",
+    "action": "load",
+    "loaded_before": false,
+    "loaded_after": true,
+    "runtime": "worker",
+    "worker_pid": 1234
+  }
+}
+```
+
+`indextts2` 默认 `worker` 模式会启动一个常驻子进程并加载模型。预加载完成后，下游再发 `/v1/audio/speech` 请求时会复用这个 worker，不会每次重新加载模型。
 
 ### 卸载单个模型
 
@@ -938,7 +967,7 @@ sam3-image
 indextts2 in_process
 ```
 
-`indextts2` 默认是 subprocess 模式，通常没有常驻模型，卸载返回 `noop`。
+`indextts2` 默认是 `worker` 模式，卸载会关闭常驻 worker。旧的 `subprocess` 模式仍可在配置中启用，但它没有常驻模型，卸载返回 `noop`。
 
 ComfyUI-backed 模型会调用固定 ComfyUI `8188` 的 `/free`：
 

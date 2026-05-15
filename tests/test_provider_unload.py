@@ -33,6 +33,22 @@ class FakeComfyClient:
         }
 
 
+class FakeIndexTTS2Worker:
+    pid = 1234
+
+    def __init__(self) -> None:
+        self.close_calls = 0
+        self.alive = True
+
+    @property
+    def is_alive(self) -> bool:
+        return self.alive
+
+    def close(self) -> None:
+        self.close_calls += 1
+        self.alive = False
+
+
 def test_voxcpm2_unload_clears_loaded_model() -> None:
     provider = VoxCPM2Provider(VoxCPM2Config(path=Path("/models/tts")))
     provider._model = object()
@@ -103,6 +119,24 @@ def test_indextts2_unload_clears_in_process_model() -> None:
 
     result = provider.unload()
 
+    assert provider.metadata.loaded is False
+    assert result == {
+        "ok": True,
+        "backend": "indextts2",
+        "action": "unload",
+        "loaded_before": True,
+        "loaded_after": False,
+    }
+
+
+def test_indextts2_unload_closes_worker_runtime() -> None:
+    fake_worker = FakeIndexTTS2Worker()
+    provider = IndexTTS2Provider(IndexTTS2Config(path=Path("/models/index"), runtime="worker"))
+    provider._worker = fake_worker
+
+    result = provider.unload()
+
+    assert fake_worker.close_calls == 1
     assert provider.metadata.loaded is False
     assert result == {
         "ok": True,

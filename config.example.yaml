@@ -26,7 +26,7 @@ models:
     device: cuda:0
     use_fp16: false
     use_cuda_kernel: false
-    runtime: subprocess
+    runtime: worker
     conda_env: indextts
     conda_executable: conda
     runner_timeout_seconds: 900

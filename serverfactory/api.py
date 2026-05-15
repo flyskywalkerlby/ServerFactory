@@ -101,6 +101,19 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
             ],
         }
 
+    @app.post("/v1/models/{model_id}/load", dependencies=[Depends(require_auth)])
+    async def load_model(model_id: str) -> dict[str, object]:
+        provider = registry.get(model_id)
+        try:
+            payload = provider.load()
+        except ValueError as exc:
+            raise APIError(400, "invalid_model_load", str(exc)) from exc
+        except TimeoutError as exc:
+            raise APIError(504, "model_load_timeout", str(exc)) from exc
+        except RuntimeError as exc:
+            raise APIError(500, "model_load_failed", str(exc)) from exc
+        return {"model": model_id, "load": payload}
+
     @app.post("/v1/models/{model_id}/unload", dependencies=[Depends(require_auth)])
     async def unload_model(model_id: str) -> dict[str, object]:
         provider = registry.get(model_id)

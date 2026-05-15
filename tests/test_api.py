@@ -15,6 +15,7 @@ class FakeTTSProvider(ProviderBase):
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
         self.unload_calls = 0
+        self.load_calls = 0
 
     @property
     def metadata(self) -> ModelMetadata:
@@ -41,6 +42,16 @@ class FakeTTSProvider(ProviderBase):
             "action": "unload",
             "loaded_before": True,
             "loaded_after": False,
+        }
+
+    def load(self) -> dict[str, object]:
+        self.load_calls += 1
+        return {
+            "ok": True,
+            "backend": "fake",
+            "action": "load",
+            "loaded_before": False,
+            "loaded_after": True,
         }
 
 
@@ -351,6 +362,8 @@ def test_json_help_requires_auth_and_returns_model_usage() -> None:
         "model",
         "positive_prompt",
     ]
+    assert model_by_id["fake-video"]["load"] == "/v1/models/fake-video/load"
+    assert any(endpoint["path"] == "/v1/models/{model}/load" for endpoint in payload["endpoints"])
     assert any(endpoint["path"] == "/v1/models/{model}/unload" for endpoint in payload["endpoints"])
 
 
@@ -421,6 +434,26 @@ def test_model_unload_returns_provider_unload_result() -> None:
             "action": "unload",
             "loaded_before": True,
             "loaded_after": False,
+        },
+    }
+
+
+def test_model_load_returns_provider_load_result() -> None:
+    provider = FakeTTSProvider()
+    client = make_tts_client(provider)
+
+    response = client.post("/v1/models/fake-tts/load", headers=AUTH_HEADERS)
+
+    assert response.status_code == 200
+    assert provider.load_calls == 1
+    assert response.json() == {
+        "model": "fake-tts",
+        "load": {
+            "ok": True,
+            "backend": "fake",
+            "action": "load",
+            "loaded_before": False,
+            "loaded_after": True,
         },
     }
 
