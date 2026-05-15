@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 from serverfactory.config import Sam3ImageConfig
-from serverfactory.providers.base import ModelMetadata, ProviderBase
+from serverfactory.providers.base import ModelMetadata, ProviderBase, release_python_memory
 
 
 class Sam3ImageProvider(ProviderBase):
@@ -54,6 +54,19 @@ class Sam3ImageProvider(ProviderBase):
             "device": self._config.device,
             "loaded": self._processor is not None,
         }
+
+    def unload(self) -> dict[str, object]:
+        with self._lock:
+            loaded_before = self._processor is not None
+            self._processor = None
+            release_python_memory()
+            return {
+                "ok": True,
+                "backend": "sam3",
+                "action": "unload" if loaded_before else "noop",
+                "loaded_before": loaded_before,
+                "loaded_after": self._processor is not None,
+            }
 
     def segment_image(
         self,

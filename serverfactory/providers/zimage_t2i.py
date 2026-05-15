@@ -66,6 +66,16 @@ class ZImageT2IProvider(ProviderBase):
             "loaded": self._client is not None,
         }
 
+    def unload(self) -> dict[str, object]:
+        loaded_before = self._client is not None
+        payload = self._load_client().free_memory()
+        self._client = None
+        return {
+            **payload,
+            "loaded_before": loaded_before,
+            "loaded_after": self._client is not None,
+        }
+
     def generate_image(
         self,
         *,

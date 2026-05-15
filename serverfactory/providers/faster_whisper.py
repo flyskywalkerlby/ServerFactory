@@ -4,7 +4,7 @@ from threading import Lock
 from typing import Any
 
 from serverfactory.config import FasterWhisperConfig
-from serverfactory.providers.base import ModelMetadata, ProviderBase
+from serverfactory.providers.base import ModelMetadata, ProviderBase, release_python_memory
 
 
 class FasterWhisperProvider(ProviderBase):
@@ -43,6 +43,19 @@ class FasterWhisperProvider(ProviderBase):
             "path_exists": self._config.path.exists(),
             "loaded": self._model is not None,
         }
+
+    def unload(self) -> dict[str, object]:
+        with self._lock:
+            loaded_before = self._model is not None
+            self._model = None
+            release_python_memory()
+            return {
+                "ok": True,
+                "backend": "faster-whisper",
+                "action": "unload" if loaded_before else "noop",
+                "loaded_before": loaded_before,
+                "loaded_after": self._model is not None,
+            }
 
     def transcribe(
         self,

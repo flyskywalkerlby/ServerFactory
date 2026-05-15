@@ -5,7 +5,7 @@ from threading import Lock
 from typing import Any, Callable
 
 from serverfactory.config import VoxCPM2Config
-from serverfactory.providers.base import ModelMetadata, ProviderBase
+from serverfactory.providers.base import ModelMetadata, ProviderBase, release_python_memory
 
 
 class VoxCPM2Provider(ProviderBase):
@@ -46,6 +46,19 @@ class VoxCPM2Provider(ProviderBase):
             "path_exists": self._config.path.exists(),
             "loaded": self._model is not None,
         }
+
+    def unload(self) -> dict[str, object]:
+        with self._lock:
+            loaded_before = self._model is not None
+            self._model = None
+            release_python_memory()
+            return {
+                "ok": True,
+                "backend": "voxcpm",
+                "action": "unload" if loaded_before else "noop",
+                "loaded_before": loaded_before,
+                "loaded_after": self._model is not None,
+            }
 
     def synthesize(
         self,

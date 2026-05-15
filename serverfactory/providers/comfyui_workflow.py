@@ -62,6 +62,16 @@ class ComfyUIWorkflowProvider(ProviderBase):
             "loaded": self._client is not None,
         }
 
+    def unload(self) -> dict[str, object]:
+        loaded_before = self._client is not None
+        payload = self._load_client().free_memory()
+        self._client = None
+        return {
+            **payload,
+            "loaded_before": loaded_before,
+            "loaded_after": self._client is not None,
+        }
+
     def run_workflow(
         self,
         workflow_bytes: bytes,
@@ -147,17 +157,30 @@ class ComfyUIClient:
         with request.urlopen(f"{self.server}/view?{query}", timeout=600) as response:
             return response.read()
 
+    def free_memory(self) -> dict[str, object]:
+        self._http_json("POST", "/free", {"unload_models": True, "free_memory": True})
+        return {
+            "ok": True,
+            "backend": "comfyui",
+            "action": "free_memory",
+        }
+
     def _http_json(
         self, method: str, path: str, body: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         if self._config.windows_bridge:
             raw = self._windows_request(method, path, body)
+            if not raw.strip():
+                return {}
             return json.loads(raw)
 
         url = self.server + path
         if method == "GET":
             with request.urlopen(url, timeout=120) as response:
-                return json.loads(response.read().decode("utf-8"))
+                raw = response.read().decode("utf-8")
+                if not raw.strip():
+                    return {}
+                return json.loads(raw)
         data = json.dumps(body or {}, ensure_ascii=False).encode("utf-8")
         req = request.Request(
             url,
@@ -166,7 +189,10 @@ class ComfyUIClient:
             headers={"Content-Type": "application/json; charset=utf-8"},
         )
         with request.urlopen(req, timeout=600) as response:
-            return json.loads(response.read().decode("utf-8"))
+            raw = response.read().decode("utf-8")
+            if not raw.strip():
+                return {}
+            return json.loads(raw)
 
     def _windows_request(
         self, method: str, path: str, body: dict[str, Any] | None = None

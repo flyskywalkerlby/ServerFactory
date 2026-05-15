@@ -10,7 +10,7 @@ from threading import Lock
 from typing import Any, Callable
 
 from serverfactory.config import IndexTTS2Config
-from serverfactory.providers.base import ModelMetadata, ProviderBase
+from serverfactory.providers.base import ModelMetadata, ProviderBase, release_python_memory
 
 
 class IndexTTS2Provider(ProviderBase):
@@ -60,6 +60,19 @@ class IndexTTS2Provider(ProviderBase):
             "conda_executable": self._config.conda_executable,
             "loaded": self._model is not None,
         }
+
+    def unload(self) -> dict[str, object]:
+        with self._lock:
+            loaded_before = self._model is not None
+            self._model = None
+            release_python_memory()
+            return {
+                "ok": True,
+                "backend": "indextts2",
+                "action": "unload" if loaded_before else "noop",
+                "loaded_before": loaded_before,
+                "loaded_after": self._model is not None,
+            }
 
     def synthesize(
         self,
