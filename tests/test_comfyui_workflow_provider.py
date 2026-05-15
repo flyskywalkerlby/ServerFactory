@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 from serverfactory.config import ComfyUIWorkflowConfig
-from serverfactory.providers.comfyui_workflow import ComfyUIWorkflowProvider
+from serverfactory.providers import comfyui_workflow
+from serverfactory.providers.comfyui_workflow import ComfyUIClient, ComfyUIWorkflowProvider
 
 
 class FakeComfyClient:
@@ -158,3 +160,32 @@ def test_comfyui_workflow_provider_health_reports_bridge_paths(tmp_path: Path) -
         "input_root_exists": False,
         "loaded": False,
     }
+
+
+def test_comfyui_client_windows_bridge_passes_configured_port(monkeypatch, tmp_path: Path) -> None:
+    scripts_root = tmp_path / "scripts"
+    scripts_root.mkdir()
+    (scripts_root / "windows_comfyui_request.ps1").write_text("", encoding="utf-8")
+    captured = {}
+
+    def fake_run(command, *, capture_output: bool, timeout: float, check: bool = False, env=None):
+        captured["command"] = command
+        captured["capture_output"] = capture_output
+        captured["timeout"] = timeout
+        captured["check"] = check
+        captured["env"] = env
+        return subprocess.CompletedProcess(command, 0, b'{"prompt_id": "prompt-1"}', b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(comfyui_workflow, "_wsl_to_windows", lambda path: str(path))
+    client = ComfyUIClient(
+        ComfyUIWorkflowConfig(
+            server="http://127.0.0.1:9191",
+            windows_bridge=True,
+            scripts_root=scripts_root,
+            input_root=tmp_path / "input",
+        )
+    )
+
+    assert client.queue_prompt({}) == "prompt-1"
+    assert captured["env"]["COMFYUI_PORT"] == "9191"

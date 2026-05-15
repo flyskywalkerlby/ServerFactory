@@ -182,7 +182,12 @@ class ComfyUIClient:
                 method,
                 path,
             ]
-            completed = subprocess.run(command, capture_output=True, timeout=180)
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                timeout=180,
+                env=self._windows_env(),
+            )
             if completed.returncode != 0:
                 raise RuntimeError(completed.stderr.decode("utf-8", errors="replace"))
             return completed.stdout.decode("utf-8", errors="replace")
@@ -202,7 +207,12 @@ class ComfyUIClient:
                 "",
                 _wsl_to_windows(payload_path),
             ]
-            completed = subprocess.run(command, capture_output=True, timeout=600)
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                timeout=600,
+                env=self._windows_env(),
+            )
             if completed.returncode != 0:
                 raise RuntimeError(completed.stderr.decode("utf-8", errors="replace"))
             return completed.stdout.decode("utf-8", errors="replace")
@@ -227,10 +237,23 @@ class ComfyUIClient:
             _wsl_to_windows(tmp_path),
         ]
         try:
-            subprocess.run(command, check=True, capture_output=True, timeout=600)
+            subprocess.run(
+                command,
+                check=True,
+                capture_output=True,
+                timeout=600,
+                env=self._windows_env(),
+            )
             return tmp_path.read_bytes()
         finally:
             tmp_path.unlink(missing_ok=True)
+
+    def _windows_env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        port = parse.urlparse(self.server).port
+        if port is not None:
+            env["COMFYUI_PORT"] = str(port)
+        return env
 
 
 def _load_prompt(workflow_bytes: bytes, *, workflow_filename: str | None = None) -> dict[str, Any]:
