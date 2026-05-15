@@ -84,6 +84,8 @@ class IndexTTS2Provider(ProviderBase):
                     "loaded_before": loaded_before,
                     "loaded_after": self._loaded,
                     "runtime": self._config.runtime,
+                    "load_scope": "none",
+                    "note": "subprocess runtime has no persistent model to preload.",
                 }
             else:
                 raise ValueError(f"Unsupported IndexTTS2 runtime: {self._config.runtime}")
@@ -94,6 +96,9 @@ class IndexTTS2Provider(ProviderBase):
                 "loaded_before": loaded_before,
                 "loaded_after": self._loaded,
                 "runtime": self._config.runtime,
+                "load_scope": (
+                    "worker" if self._config.runtime == "worker" else "model"
+                ),
             }
             if self._worker_pid is not None:
                 result["worker_pid"] = self._worker_pid

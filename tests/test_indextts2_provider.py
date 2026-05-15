@@ -109,6 +109,7 @@ def test_indextts2_provider_loads_worker_and_reuses_it_for_requests(tmp_path: Pa
         "loaded_before": False,
         "loaded_after": True,
         "runtime": "worker",
+        "load_scope": "worker",
         "worker_pid": 1234,
     }
     assert first_audio == b"fake-worker-index-wav-1"

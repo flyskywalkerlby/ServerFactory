@@ -62,6 +62,25 @@ class ComfyUIWorkflowProvider(ProviderBase):
             "loaded": self._client is not None,
         }
 
+    def load(self) -> dict[str, object]:
+        loaded_before = self._client is not None
+        try:
+            self._load_client().check_ready()
+        except Exception:
+            if not loaded_before:
+                self._client = None
+            raise
+        return {
+            "ok": True,
+            "backend": "comfyui",
+            "action": "connect",
+            "loaded_before": loaded_before,
+            "loaded_after": self._client is not None,
+            "load_scope": "comfyui_client",
+            "server": self._config.server,
+            "note": "ComfyUI model weights are loaded by ComfyUI when a workflow runs.",
+        }
+
     def unload(self) -> dict[str, object]:
         loaded_before = self._client is not None
         payload = self._load_client().free_memory()
@@ -129,6 +148,9 @@ class ComfyUIClient:
         self._config = config
         self.server = config.server.rstrip("/")
         self.client_id = str(uuid.uuid4())
+
+    def check_ready(self) -> dict[str, Any]:
+        return self._http_json("GET", "/system_stats")
 
     def queue_prompt(self, prompt: dict[str, Any]) -> str:
         body = {"prompt": prompt, "client_id": self.client_id}

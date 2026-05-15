@@ -14,7 +14,7 @@ ENDPOINTS = [
     {"method": "GET", "path": "/v1/help", "auth_required": True, "description": "Machine-readable help payload."},
     {"method": "GET", "path": "/v1/models", "auth_required": True, "description": "List registered models."},
     {"method": "GET", "path": "/v1/models/{model}/health", "auth_required": True, "description": "Inspect model paths and loaded state."},
-    {"method": "POST", "path": "/v1/models/{model}/load", "auth_required": True, "description": "Preload a model if the provider supports it."},
+    {"method": "POST", "path": "/v1/models/{model}/load", "auth_required": True, "description": "Load or preflight the model provider before the first real task."},
     {"method": "POST", "path": "/v1/models/{model}/unload", "auth_required": True, "description": "Unload a model or free the shared ComfyUI cache."},
     {"method": "POST", "path": "/v1/models/unload", "auth_required": True, "description": "Unload every registered model."},
     {"method": "POST", "path": "/v1/audio/speech", "auth_required": True, "description": "Text-to-speech."},
@@ -199,8 +199,12 @@ def build_help_payload(
         "notes": [
             "All /v1 routes require bearer-token auth.",
             "ComfyUI-backed model servers use the fixed ComfyUI backend configured in ServerFactory.",
+            (
+                "Every registered model has /v1/models/{model}/load; the returned load_scope "
+                "explains whether it preloads local weights or checks a remote backend."
+            ),
             "Use /v1/models/{model}/unload or /v1/models/unload to release loaded model memory.",
-            "Use /v1/models/{model}/load to preload persistent providers such as indextts2.",
+            "Local providers preload weights on load; ComfyUI providers check the shared backend and load weights when a workflow runs.",
         ],
     }
 
@@ -275,6 +279,7 @@ def _model_help_payload(model: Any, *, base_url: str) -> dict[str, Any]:
         "loaded": payload["loaded"],
         "description": payload["description"],
         "defaults": payload["defaults"],
+        "load_behavior": _load_behavior(model),
         "health": f"/v1/models/{model.id}/health",
         "load": f"/v1/models/{model.id}/load",
         "unload": f"/v1/models/{model.id}/unload",
@@ -287,6 +292,7 @@ def _model_html(model: dict[str, Any]) -> str:
     client = usage.get("client") or {}
     optional = ", ".join(usage.get("optional_parameters") or [])
     required = ", ".join(usage.get("required_parameters") or [])
+    load_behavior = model["load_behavior"]
     client_line = ""
     if client.get("path") or client.get("command"):
         client_line = (
@@ -301,10 +307,33 @@ def _model_html(model: dict[str, Any]) -> str:
       <p>Endpoint: <code>{escape(usage.get('method', ''))} {escape(usage.get('endpoint', ''))}</code></p>
       <p>Required: <code>{escape(required)}</code></p>
       <p>Optional: <code>{escape(optional)}</code></p>
+      <p>Load behavior: <code>{escape(load_behavior['scope'])}</code>; {escape(load_behavior['description'])}</p>
       <p>Health: <code>{escape(model['health'])}</code>; load: <code>{escape(model['load'])}</code>; unload: <code>{escape(model['unload'])}</code></p>
       {client_line}
     </article>
     """
+
+
+def _load_behavior(model: Any) -> dict[str, str]:
+    if model.id == "indextts2":
+        return {
+            "scope": "worker",
+            "description": "Starts the persistent IndexTTS2 worker and keeps the model loaded between speech requests.",
+        }
+    if model.backend in {"voxcpm", "faster-whisper", "sam3"}:
+        return {
+            "scope": "model",
+            "description": "Loads local model weights into the ServerFactory process before the first task.",
+        }
+    if model.backend.startswith("comfyui"):
+        return {
+            "scope": "comfyui_client",
+            "description": "Checks the fixed ComfyUI backend; model weights are loaded by ComfyUI when the workflow runs.",
+        }
+    return {
+        "scope": "provider_specific",
+        "description": "Calls the provider load hook and reports loaded_before/loaded_after.",
+    }
 
 
 def _curl_example(model_id: str, usage: dict[str, Any]) -> str:

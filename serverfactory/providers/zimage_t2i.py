@@ -66,6 +66,40 @@ class ZImageT2IProvider(ProviderBase):
             "loaded": self._client is not None,
         }
 
+    def load(self) -> dict[str, object]:
+        loaded_before = self._client is not None
+        self._patched_workflow(
+            {
+                "prompt": "serverfactory preload check",
+                "negative_prompt": self._config.negative_prompt,
+                "width": self._config.width,
+                "height": self._config.height,
+                "seed": 1,
+                "steps": self._config.steps,
+                "cfg": self._config.cfg,
+                "denoise": self._config.denoise,
+                "batch_size": self._config.batch_size,
+                "filename_prefix": self._config.filename_prefix,
+            }
+        )
+        try:
+            self._load_client().check_ready()
+        except Exception:
+            if not loaded_before:
+                self._client = None
+            raise
+        return {
+            "ok": True,
+            "backend": "comfyui-zimage",
+            "action": "connect",
+            "loaded_before": loaded_before,
+            "loaded_after": self._client is not None,
+            "load_scope": "comfyui_client",
+            "server": self._config.server,
+            "base_workflow": str(self._config.base_workflow),
+            "note": "ZImage weights are loaded by ComfyUI when an image generation workflow runs.",
+        }
+
     def unload(self) -> dict[str, object]:
         loaded_before = self._client is not None
         payload = self._load_client().free_memory()

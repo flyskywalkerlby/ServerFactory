@@ -44,6 +44,19 @@ class FasterWhisperProvider(ProviderBase):
             "loaded": self._model is not None,
         }
 
+    def load(self) -> dict[str, object]:
+        with self._lock:
+            loaded_before = self._model is not None
+            self._load_model()
+            return {
+                "ok": True,
+                "backend": "faster-whisper",
+                "action": "load",
+                "loaded_before": loaded_before,
+                "loaded_after": self._model is not None,
+                "load_scope": "model",
+            }
+
     def unload(self) -> dict[str, object]:
         with self._lock:
             loaded_before = self._model is not None

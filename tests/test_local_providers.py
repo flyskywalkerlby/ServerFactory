@@ -82,6 +82,30 @@ def test_voxcpm2_provider_lazy_loads_and_writes_wav_bytes() -> None:
     assert fake_sf.write_calls[0]["format"] == "WAV"
 
 
+def test_voxcpm2_provider_load_preloads_model_without_generating_audio() -> None:
+    fake_model = FakeVoxModel()
+    load_calls = []
+    provider = VoxCPM2Provider(
+        VoxCPM2Config(path=Path("/models/tts")),
+        model_loader=lambda config: load_calls.append(config) or fake_model,
+        soundfile_module=FakeSoundFile(),
+    )
+
+    result = provider.load()
+
+    assert provider.metadata.loaded is True
+    assert load_calls == [provider._config]
+    assert fake_model.generate_calls == []
+    assert result == {
+        "ok": True,
+        "backend": "voxcpm",
+        "action": "load",
+        "loaded_before": False,
+        "loaded_after": True,
+        "load_scope": "model",
+    }
+
+
 def test_faster_whisper_provider_lazy_loads_and_formats_segments() -> None:
     FakeWhisperModel.instances = []
     provider = FasterWhisperProvider(
@@ -125,4 +149,26 @@ def test_faster_whisper_provider_lazy_loads_and_formats_segments() -> None:
             {"id": 1, "start": 0.0, "end": 1.0, "text": "hello"},
             {"id": 2, "start": 1.0, "end": 2.5, "text": "world"},
         ],
+    }
+
+
+def test_faster_whisper_provider_load_preloads_model_without_transcribing() -> None:
+    FakeWhisperModel.instances = []
+    provider = FasterWhisperProvider(
+        FasterWhisperConfig(path=Path("/models/asr"), device="cpu", compute_type="int8"),
+        model_cls=FakeWhisperModel,
+    )
+
+    result = provider.load()
+
+    assert provider.metadata.loaded is True
+    assert len(FakeWhisperModel.instances) == 1
+    assert FakeWhisperModel.instances[0].transcribe_calls == []
+    assert result == {
+        "ok": True,
+        "backend": "faster-whisper",
+        "action": "load",
+        "loaded_before": False,
+        "loaded_after": True,
+        "load_scope": "model",
     }

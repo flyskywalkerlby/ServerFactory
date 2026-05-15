@@ -210,7 +210,7 @@ python comfyui-workflow.py \
 | JSON 帮助 | GET | `/v1/help` | 程序读取模型用法说明 |
 | 模型列表 | GET | `/v1/models` | 查看当前可用模型 |
 | 单模型健康检查 | GET | `/v1/models/{model}/health` | 查看指定模型路径和加载状态 |
-| 单模型加载 | POST | `/v1/models/{model}/load` | 预加载指定模型，适合先挂好 `indextts2` |
+| 单模型加载 | POST | `/v1/models/{model}/load` | 加载或预检查指定模型，所有已注册模型都支持 |
 | 单模型卸载 | POST | `/v1/models/{model}/unload` | 释放指定模型占用的内存或显存 |
 | 全部模型卸载 | POST | `/v1/models/unload` | 释放所有已注册模型 |
 | 文本转语音 | POST | `/v1/audio/speech` | 输入文本，返回 WAV 音频 |
@@ -879,16 +879,46 @@ GET /v1/models/faster-whisper-large-v3/health
 
 ## 16. 模型加载和卸载
 
-### 预加载单个模型
+### 加载单个模型
 
 请求：
 
 ```bash
-curl -X POST http://127.0.0.1:8866/v1/models/indextts2/load \
+curl -X POST http://127.0.0.1:8866/v1/models/voxcpm2-tts/load \
   -H 'Authorization: Bearer serverfactory-token'
 ```
 
 成功返回示例：
+
+```json
+{
+  "model": "voxcpm2-tts",
+  "load": {
+    "ok": true,
+    "backend": "voxcpm",
+    "action": "load",
+    "loaded_before": false,
+    "loaded_after": true,
+    "load_scope": "model"
+  }
+}
+```
+
+所有已注册模型都有 `/v1/models/{model}/load`。下游只需要看返回里的 `loaded_after` 和 `load_scope`：
+
+| 模型 | `load_scope` | 行为 |
+|---|---|---|
+| `voxcpm2-tts` | `model` | 在 ServerFactory 进程里加载 VoxCPM2，后续 TTS 复用 |
+| `faster-whisper-large-v3` | `model` | 在 ServerFactory 进程里加载 faster-whisper，后续 ASR 复用 |
+| `sam3-image` | `model` | 在 ServerFactory 进程里加载 SAM3 processor/model，后续分割复用 |
+| `indextts2` | `worker` | 启动常驻 worker，并在 `indextts` conda 环境里加载模型 |
+| `zimage-t2i` | `comfyui_client` | 检查固定 ComfyUI 后端并建立 client；ZImage 权重由 ComfyUI 在生图 workflow 执行时加载 |
+| `ltx23-video` | `comfyui_client` | 检查固定 ComfyUI 后端、验证 LTX2.3 workflow；权重由 ComfyUI 在视频 workflow 执行时加载 |
+| `comfyui-workflow` | `comfyui_client` | 检查固定 ComfyUI 后端并建立 client；具体权重由上传的 workflow 决定 |
+
+如果不提前调用 `/load`，第一次真实任务仍会 lazy load；只是第一次请求会更慢。ComfyUI 系列不会自动启动 ComfyUI 进程，固定的 `8188` ComfyUI server 必须已经在线。
+
+`indextts2` 默认 `worker` 模式的返回会额外包含 `runtime` 和 `worker_pid`：
 
 ```json
 {
@@ -900,12 +930,11 @@ curl -X POST http://127.0.0.1:8866/v1/models/indextts2/load \
     "loaded_before": false,
     "loaded_after": true,
     "runtime": "worker",
+    "load_scope": "worker",
     "worker_pid": 1234
   }
 }
 ```
-
-`indextts2` 默认 `worker` 模式会启动一个常驻子进程并加载模型。预加载完成后，下游再发 `/v1/audio/speech` 请求时会复用这个 worker，不会每次重新加载模型。
 
 ### 卸载单个模型
 

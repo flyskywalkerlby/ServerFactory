@@ -79,6 +79,35 @@ def test_sam3_image_provider_lazy_loads_and_returns_segments(tmp_path: Path) -> 
     assert list(mask.tobytes()) == [255, 0, 0, 255]
 
 
+def test_sam3_image_provider_load_preloads_processor_without_segmenting(tmp_path: Path) -> None:
+    fake_processor = FakeSam3Processor()
+    load_calls = []
+    provider = Sam3ImageProvider(
+        Sam3ImageConfig(
+            checkpoint=tmp_path / "sam3.pt",
+            upstream_root=tmp_path / "sam3_upstream",
+            device="cpu",
+            use_autocast=False,
+        ),
+        processor_loader=lambda cfg: load_calls.append(cfg) or fake_processor,
+    )
+
+    result = provider.load()
+
+    assert provider.metadata.loaded is True
+    assert load_calls == [provider._config]
+    assert fake_processor.images == []
+    assert fake_processor.prompts == []
+    assert result == {
+        "ok": True,
+        "backend": "sam3",
+        "action": "load",
+        "loaded_before": False,
+        "loaded_after": True,
+        "load_scope": "model",
+    }
+
+
 def test_sam3_image_provider_health_reports_paths(tmp_path: Path) -> None:
     checkpoint = tmp_path / "sam3.pt"
     upstream = tmp_path / "sam3_upstream"

@@ -55,6 +55,19 @@ class Sam3ImageProvider(ProviderBase):
             "loaded": self._processor is not None,
         }
 
+    def load(self) -> dict[str, object]:
+        with self._lock:
+            loaded_before = self._processor is not None
+            self._load_processor()
+            return {
+                "ok": True,
+                "backend": "sam3",
+                "action": "load",
+                "loaded_before": loaded_before,
+                "loaded_after": self._processor is not None,
+                "load_scope": "model",
+            }
+
     def unload(self) -> dict[str, object]:
         with self._lock:
             loaded_before = self._processor is not None

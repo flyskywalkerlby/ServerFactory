@@ -12,6 +12,11 @@ class FakeComfyClient:
         self.queued_prompts = []
         self.wait_calls = []
         self.fetch_calls = []
+        self.check_ready_calls = 0
+
+    def check_ready(self):
+        self.check_ready_calls += 1
+        return {"system_stats": {"devices": []}}
 
     def queue_prompt(self, prompt):
         self.queued_prompts.append(prompt)
@@ -160,6 +165,35 @@ def test_zimage_t2i_provider_patches_workflow_and_returns_images(tmp_path: Path)
                 "content_base64": "ZmFrZS16aW1hZ2UtcG5n",
             }
         ],
+    }
+
+
+def test_zimage_t2i_provider_load_checks_workflow_and_backend_without_generation(
+    tmp_path: Path,
+) -> None:
+    base_workflow = tmp_path / "zimage.json"
+    write_base_workflow(base_workflow)
+    fake_client = FakeComfyClient()
+    provider = ZImageT2IProvider(
+        ZImageT2IConfig(base_workflow=base_workflow, server="http://comfy:8188"),
+        client_factory=lambda cfg: fake_client,
+    )
+
+    result = provider.load()
+
+    assert provider.metadata.loaded is True
+    assert fake_client.check_ready_calls == 1
+    assert fake_client.queued_prompts == []
+    assert result == {
+        "ok": True,
+        "backend": "comfyui-zimage",
+        "action": "connect",
+        "loaded_before": False,
+        "loaded_after": True,
+        "load_scope": "comfyui_client",
+        "server": "http://comfy:8188",
+        "base_workflow": str(base_workflow),
+        "note": "ZImage weights are loaded by ComfyUI when an image generation workflow runs.",
     }
 
 

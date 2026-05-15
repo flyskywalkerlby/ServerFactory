@@ -14,6 +14,11 @@ class FakeComfyClient:
         self.queued_prompts = []
         self.wait_calls = []
         self.fetch_calls = []
+        self.check_ready_calls = 0
+
+    def check_ready(self):
+        self.check_ready_calls += 1
+        return {"system_stats": {"devices": []}}
 
     def queue_prompt(self, prompt):
         self.queued_prompts.append(prompt)
@@ -115,6 +120,36 @@ def test_comfyui_workflow_provider_stages_inputs_and_returns_outputs(tmp_path: P
             "content_base64": "ZmFrZS1pbWFnZS1ieXRlcw==",
         }
     ]
+
+
+def test_comfyui_workflow_provider_load_checks_backend_without_queueing_prompt(
+    tmp_path: Path,
+) -> None:
+    fake_client = FakeComfyClient()
+    provider = ComfyUIWorkflowProvider(
+        ComfyUIWorkflowConfig(
+            server="http://comfy:8188",
+            windows_bridge=False,
+            input_root=tmp_path / "input",
+        ),
+        client_factory=lambda cfg: fake_client,
+    )
+
+    result = provider.load()
+
+    assert provider.metadata.loaded is True
+    assert fake_client.check_ready_calls == 1
+    assert fake_client.queued_prompts == []
+    assert result == {
+        "ok": True,
+        "backend": "comfyui",
+        "action": "connect",
+        "loaded_before": False,
+        "loaded_after": True,
+        "load_scope": "comfyui_client",
+        "server": "http://comfy:8188",
+        "note": "ComfyUI model weights are loaded by ComfyUI when a workflow runs.",
+    }
 
 
 def test_comfyui_workflow_provider_can_return_metadata_without_files(tmp_path: Path) -> None:

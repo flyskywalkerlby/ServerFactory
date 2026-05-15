@@ -13,6 +13,11 @@ class FakeComfyClient:
         self.wait_calls = []
         self.fetch_calls = []
         self.free_calls = 0
+        self.check_ready_calls = 0
+
+    def check_ready(self):
+        self.check_ready_calls += 1
+        return {"system_stats": {"devices": []}}
 
     def queue_prompt(self, prompt):
         self.queued_prompts.append(prompt)
@@ -172,6 +177,79 @@ def test_ltx23_video_provider_builds_prompt_only_workflow_and_returns_video(
                 "content_base64": "ZmFrZS1sdHgyMy1tcDQ=",
             }
         ],
+    }
+
+
+def test_ltx23_video_provider_load_checks_workflow_builder_and_backend_without_generation(
+    tmp_path: Path,
+) -> None:
+    base_workflow = tmp_path / "ltx23.json"
+    base_workflow.write_text(json.dumps({"base": {"inputs": {}}}), encoding="utf-8")
+    vendor_root = tmp_path / "vendor"
+    vendor_root.mkdir()
+    fake_client = FakeComfyClient()
+    builder_calls = []
+
+    def fake_builder(*, raw_workflow, segment, enable_audio_input=False):
+        builder_calls.append(
+            {
+                "raw_workflow": raw_workflow,
+                "segment": segment,
+                "enable_audio_input": enable_audio_input,
+            }
+        )
+        return {"161": {"class_type": "VHS_VideoCombine", "inputs": {}}}
+
+    provider = LTX23VideoProvider(
+        LTX23VideoConfig(
+            base_workflow=base_workflow,
+            vendor_root=vendor_root,
+            server="http://comfy:8188",
+            seconds=3,
+            fps=30.0,
+            width=960,
+            height=544,
+            steps=8,
+            filename_prefix="serverfactory/ltx23",
+        ),
+        client_factory=lambda cfg: fake_client,
+        workflow_builder=fake_builder,
+        frame_counter=lambda seconds, fps: 89,
+    )
+
+    result = provider.load()
+
+    assert provider.metadata.loaded is True
+    assert fake_client.check_ready_calls == 1
+    assert fake_client.queued_prompts == []
+    assert builder_calls == [
+        {
+            "raw_workflow": {"base": {"inputs": {}}},
+            "segment": {
+                "positive_prompt": "serverfactory preload check",
+                "negative_prompt": provider._config.negative_prompt,
+                "generate_frames": 89,
+                "fps": 30.0,
+                "width": 960,
+                "height": 544,
+                "seed": 1,
+                "steps": 8,
+                "filename_prefix": "serverfactory/ltx23",
+                "images": [],
+            },
+            "enable_audio_input": False,
+        }
+    ]
+    assert result == {
+        "ok": True,
+        "backend": "comfyui-ltx23",
+        "action": "connect",
+        "loaded_before": False,
+        "loaded_after": True,
+        "load_scope": "comfyui_client",
+        "server": "http://comfy:8188",
+        "base_workflow": str(base_workflow),
+        "note": "LTX2.3 weights are loaded by ComfyUI when a video generation workflow runs.",
     }
 
 

@@ -363,6 +363,15 @@ def test_json_help_requires_auth_and_returns_model_usage() -> None:
         "positive_prompt",
     ]
     assert model_by_id["fake-video"]["load"] == "/v1/models/fake-video/load"
+    assert model_by_id["fake-video"]["load_behavior"] == {
+        "scope": "provider_specific",
+        "description": "Calls the provider load hook and reports loaded_before/loaded_after.",
+    }
+    assert (
+        "Every registered model has /v1/models/{model}/load; the returned load_scope "
+        "explains whether it preloads local weights or checks a remote backend."
+        in payload["notes"]
+    )
     assert any(endpoint["path"] == "/v1/models/{model}/load" for endpoint in payload["endpoints"])
     assert any(endpoint["path"] == "/v1/models/{model}/unload" for endpoint in payload["endpoints"])
 
