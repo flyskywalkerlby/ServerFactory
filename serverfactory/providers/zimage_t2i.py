@@ -9,7 +9,11 @@ from typing import Any, Callable
 
 from serverfactory.config import ComfyUIWorkflowConfig, ZImageT2IConfig
 from serverfactory.providers.base import ModelMetadata, ProviderBase
-from serverfactory.providers.comfyui_workflow import ComfyUIClient, _iter_history_files
+from serverfactory.providers.comfyui_workflow import (
+    ComfyUIClient,
+    _comfyui_load_payload,
+    _iter_history_files,
+)
 
 
 class ZImageT2IProvider(ProviderBase):
@@ -82,23 +86,18 @@ class ZImageT2IProvider(ProviderBase):
                 "filename_prefix": self._config.filename_prefix,
             }
         )
-        try:
-            self._load_client().check_ready()
-        except Exception:
-            if not loaded_before:
-                self._client = None
-            raise
-        return {
-            "ok": True,
-            "backend": "comfyui-zimage",
-            "action": "connect",
-            "loaded_before": loaded_before,
-            "loaded_after": self._client is not None,
-            "load_scope": "comfyui_client",
-            "server": self._config.server,
-            "base_workflow": str(self._config.base_workflow),
-            "note": "ZImage weights are loaded by ComfyUI when an image generation workflow runs.",
-        }
+        readiness = self._ensure_backend_ready(loaded_before=loaded_before)
+        return _comfyui_load_payload(
+            backend="comfyui-zimage",
+            loaded_before=loaded_before,
+            loaded_after=self._client is not None,
+            readiness=readiness,
+            note=(
+                "ComfyUI backend is ready; ZImage weights load when an image "
+                "generation workflow runs."
+            ),
+            extra={"base_workflow": str(self._config.base_workflow)},
+        )
 
     def unload(self) -> dict[str, object]:
         loaded_before = self._client is not None
@@ -143,7 +142,7 @@ class ZImageT2IProvider(ProviderBase):
             else filename_prefix,
         }
         workflow = self._patched_workflow(parameters)
-        client = self._load_client()
+        client = self._ready_client()
         prompt_id = client.queue_prompt(workflow)
         history_item = client.wait(
             prompt_id,
@@ -203,6 +202,19 @@ class ZImageT2IProvider(ProviderBase):
             else:
                 self._client = ComfyUIClient(comfy_config)
         return self._client
+
+    def _ready_client(self) -> Any:
+        client = self._load_client()
+        client.ensure_ready()
+        return client
+
+    def _ensure_backend_ready(self, *, loaded_before: bool) -> dict[str, object]:
+        try:
+            return self._load_client().ensure_ready()
+        except Exception:
+            if not loaded_before:
+                self._client = None
+            raise
 
 
 def _load_workflow(path) -> dict[str, Any]:

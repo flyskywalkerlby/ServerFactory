@@ -369,7 +369,7 @@ def test_json_help_requires_auth_and_returns_model_usage() -> None:
     }
     assert (
         "Every registered model has /v1/models/{model}/load; the returned load_scope "
-        "explains whether it preloads local weights or checks a remote backend."
+        "explains whether it preloads local weights or starts/checks a remote backend."
         in payload["notes"]
     )
     assert any(endpoint["path"] == "/v1/models/{model}/load" for endpoint in payload["endpoints"])

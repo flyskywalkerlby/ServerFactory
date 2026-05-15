@@ -11,7 +11,11 @@ from typing import Any, Callable
 
 from serverfactory.config import ComfyUIWorkflowConfig, LTX23VideoConfig
 from serverfactory.providers.base import ModelMetadata, ProviderBase
-from serverfactory.providers.comfyui_workflow import ComfyUIClient, _iter_history_files
+from serverfactory.providers.comfyui_workflow import (
+    ComfyUIClient,
+    _comfyui_load_payload,
+    _iter_history_files,
+)
 
 
 class LTX23VideoProvider(ProviderBase):
@@ -94,23 +98,18 @@ class LTX23VideoProvider(ProviderBase):
                 "images": [],
             },
         )
-        try:
-            self._load_client().check_ready()
-        except Exception:
-            if not loaded_before:
-                self._client = None
-            raise
-        return {
-            "ok": True,
-            "backend": "comfyui-ltx23",
-            "action": "connect",
-            "loaded_before": loaded_before,
-            "loaded_after": self._client is not None,
-            "load_scope": "comfyui_client",
-            "server": self._config.server,
-            "base_workflow": str(self._config.base_workflow),
-            "note": "LTX2.3 weights are loaded by ComfyUI when a video generation workflow runs.",
-        }
+        readiness = self._ensure_backend_ready(loaded_before=loaded_before)
+        return _comfyui_load_payload(
+            backend="comfyui-ltx23",
+            loaded_before=loaded_before,
+            loaded_after=self._client is not None,
+            readiness=readiness,
+            note=(
+                "ComfyUI backend is ready; LTX2.3 weights load when a video "
+                "generation workflow runs."
+            ),
+            extra={"base_workflow": str(self._config.base_workflow)},
+        )
 
     def unload(self) -> dict[str, object]:
         loaded_before = self._client is not None
@@ -171,7 +170,7 @@ class LTX23VideoProvider(ProviderBase):
             "images": [],
         }
         workflow = self._build_workflow(_load_workflow(self._config.base_workflow), segment)
-        client = self._load_client()
+        client = self._ready_client()
         prompt_id = client.queue_prompt(workflow)
         history_item = client.wait(
             prompt_id,
@@ -250,6 +249,19 @@ class LTX23VideoProvider(ProviderBase):
             else:
                 self._client = ComfyUIClient(comfy_config)
         return self._client
+
+    def _ready_client(self) -> Any:
+        client = self._load_client()
+        client.ensure_ready()
+        return client
+
+    def _ensure_backend_ready(self, *, loaded_before: bool) -> dict[str, object]:
+        try:
+            return self._load_client().ensure_ready()
+        except Exception:
+            if not loaded_before:
+                self._client = None
+            raise
 
 
 def _load_workflow(path: Path) -> dict[str, Any]:

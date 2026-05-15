@@ -14,11 +14,17 @@ class FakeComfyClient:
         self.queued_prompts = []
         self.wait_calls = []
         self.fetch_calls = []
-        self.check_ready_calls = 0
+        self.ensure_ready_calls = 0
 
-    def check_ready(self):
-        self.check_ready_calls += 1
-        return {"system_stats": {"devices": []}}
+    def ensure_ready(self):
+        self.ensure_ready_calls += 1
+        return {
+            "ok": True,
+            "backend": "comfyui",
+            "action": "connect",
+            "backend_started": False,
+            "server": "http://comfy:8188",
+        }
 
     def queue_prompt(self, prompt):
         self.queued_prompts.append(prompt)
@@ -84,6 +90,7 @@ def test_comfyui_workflow_provider_stages_inputs_and_returns_outputs(tmp_path: P
     assert provider.metadata.id == "comfyui-workflow"
     assert provider.metadata.modality == "workflow"
     assert provider.metadata.loaded is True
+    assert fake_client.ensure_ready_calls == 1
     assert result["prompt_id"] == "prompt-1"
     assert result["status"] == {"status_str": "success"}
     assert result["staged_inputs"] == [
@@ -138,7 +145,7 @@ def test_comfyui_workflow_provider_load_checks_backend_without_queueing_prompt(
     result = provider.load()
 
     assert provider.metadata.loaded is True
-    assert fake_client.check_ready_calls == 1
+    assert fake_client.ensure_ready_calls == 1
     assert fake_client.queued_prompts == []
     assert result == {
         "ok": True,
@@ -146,9 +153,10 @@ def test_comfyui_workflow_provider_load_checks_backend_without_queueing_prompt(
         "action": "connect",
         "loaded_before": False,
         "loaded_after": True,
-        "load_scope": "comfyui_client",
+        "load_scope": "comfyui_backend",
+        "backend_started": False,
         "server": "http://comfy:8188",
-        "note": "ComfyUI model weights are loaded by ComfyUI when a workflow runs.",
+        "note": "ComfyUI backend is ready; model weights are loaded by ComfyUI when a workflow runs.",
     }
 
 
@@ -224,3 +232,60 @@ def test_comfyui_client_windows_bridge_passes_configured_port(monkeypatch, tmp_p
 
     assert client.queue_prompt({}) == "prompt-1"
     assert captured["env"]["COMFYUI_PORT"] == "9191"
+
+
+def test_comfyui_client_ensure_ready_starts_windows_backend_when_offline(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    scripts_root = tmp_path / "scripts"
+    scripts_root.mkdir()
+    start_script = scripts_root / "start_windows_comfyui.ps1"
+    start_script.write_text("", encoding="utf-8")
+    client = ComfyUIClient(
+        ComfyUIWorkflowConfig(
+            server="http://127.0.0.1:9191",
+            windows_bridge=True,
+            scripts_root=scripts_root,
+            input_root=tmp_path / "input",
+        )
+    )
+    check_calls = 0
+    captured = {}
+
+    def fake_check_ready():
+        nonlocal check_calls
+        check_calls += 1
+        if check_calls == 1:
+            raise RuntimeError("offline")
+        return {"system_stats": {"devices": []}}
+
+    def fake_run(command, *, capture_output: bool, timeout: float, env=None):
+        captured["command"] = command
+        captured["capture_output"] = capture_output
+        captured["timeout"] = timeout
+        captured["env"] = env
+        return subprocess.CompletedProcess(command, 0, b"4321\n", b"")
+
+    monkeypatch.setattr(client, "check_ready", fake_check_ready)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    result = client.ensure_ready(startup_timeout=1.0, poll_interval=0.0)
+
+    assert check_calls == 2
+    assert captured["command"] == [
+        "powershell.exe",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(start_script),
+    ]
+    assert captured["env"]["COMFYUI_PORT"] == "9191"
+    assert result == {
+        "ok": True,
+        "backend": "comfyui",
+        "action": "start_backend",
+        "backend_started": True,
+        "server": "http://127.0.0.1:9191",
+        "start_pid": "4321",
+    }

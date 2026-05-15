@@ -13,11 +13,17 @@ class FakeComfyClient:
         self.wait_calls = []
         self.fetch_calls = []
         self.free_calls = 0
-        self.check_ready_calls = 0
+        self.ensure_ready_calls = 0
 
-    def check_ready(self):
-        self.check_ready_calls += 1
-        return {"system_stats": {"devices": []}}
+    def ensure_ready(self):
+        self.ensure_ready_calls += 1
+        return {
+            "ok": True,
+            "backend": "comfyui",
+            "action": "connect",
+            "backend_started": False,
+            "server": "http://comfy:8188",
+        }
 
     def queue_prompt(self, prompt):
         self.queued_prompts.append(prompt)
@@ -114,6 +120,7 @@ def test_ltx23_video_provider_builds_prompt_only_workflow_and_returns_video(
     assert provider.metadata.id == "ltx23-video"
     assert provider.metadata.modality == "video"
     assert provider.metadata.loaded is True
+    assert fake_client.ensure_ready_calls == 1
     assert builder_calls == [
         {
             "raw_workflow": {"base": {"inputs": {}}},
@@ -220,7 +227,7 @@ def test_ltx23_video_provider_load_checks_workflow_builder_and_backend_without_g
     result = provider.load()
 
     assert provider.metadata.loaded is True
-    assert fake_client.check_ready_calls == 1
+    assert fake_client.ensure_ready_calls == 1
     assert fake_client.queued_prompts == []
     assert builder_calls == [
         {
@@ -246,10 +253,11 @@ def test_ltx23_video_provider_load_checks_workflow_builder_and_backend_without_g
         "action": "connect",
         "loaded_before": False,
         "loaded_after": True,
-        "load_scope": "comfyui_client",
+        "load_scope": "comfyui_backend",
+        "backend_started": False,
         "server": "http://comfy:8188",
         "base_workflow": str(base_workflow),
-        "note": "LTX2.3 weights are loaded by ComfyUI when a video generation workflow runs.",
+        "note": "ComfyUI backend is ready; LTX2.3 weights load when a video generation workflow runs.",
     }
 
 

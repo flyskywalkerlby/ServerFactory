@@ -85,7 +85,7 @@ curl -X POST \
   http://127.0.0.1:8866/v1/models/voxcpm2-tts/load
 ```
 
-`voxcpm2-tts`, `faster-whisper-large-v3`, `sam3-image`, and `indextts2` preload local weights or workers. `zimage-t2i`, `ltx23-video`, and `comfyui-workflow` check the fixed ComfyUI backend; ComfyUI loads the actual model weights when the workflow runs.
+`voxcpm2-tts`, `faster-whisper-large-v3`, `sam3-image`, and `indextts2` preload local weights or workers. `zimage-t2i`, `ltx23-video`, and `comfyui-workflow` start or check the fixed ComfyUI backend; ComfyUI loads the actual model weights when the workflow runs.
 
 Unload a model:
 

@@ -201,10 +201,13 @@ def build_help_payload(
             "ComfyUI-backed model servers use the fixed ComfyUI backend configured in ServerFactory.",
             (
                 "Every registered model has /v1/models/{model}/load; the returned load_scope "
-                "explains whether it preloads local weights or checks a remote backend."
+                "explains whether it preloads local weights or starts/checks a remote backend."
             ),
             "Use /v1/models/{model}/unload or /v1/models/unload to release loaded model memory.",
-            "Local providers preload weights on load; ComfyUI providers check the shared backend and load weights when a workflow runs.",
+            (
+                "Local providers preload weights on load; ComfyUI providers start or "
+                "check the shared backend and load weights when a workflow runs."
+            ),
         ],
     }
 
@@ -327,8 +330,8 @@ def _load_behavior(model: Any) -> dict[str, str]:
         }
     if model.backend.startswith("comfyui"):
         return {
-            "scope": "comfyui_client",
-            "description": "Checks the fixed ComfyUI backend; model weights are loaded by ComfyUI when the workflow runs.",
+            "scope": "comfyui_backend",
+            "description": "Starts or checks the fixed ComfyUI backend; model weights are loaded by ComfyUI when the workflow runs.",
         }
     return {
         "scope": "provider_specific",

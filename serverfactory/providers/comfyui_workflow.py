@@ -64,22 +64,17 @@ class ComfyUIWorkflowProvider(ProviderBase):
 
     def load(self) -> dict[str, object]:
         loaded_before = self._client is not None
-        try:
-            self._load_client().check_ready()
-        except Exception:
-            if not loaded_before:
-                self._client = None
-            raise
-        return {
-            "ok": True,
-            "backend": "comfyui",
-            "action": "connect",
-            "loaded_before": loaded_before,
-            "loaded_after": self._client is not None,
-            "load_scope": "comfyui_client",
-            "server": self._config.server,
-            "note": "ComfyUI model weights are loaded by ComfyUI when a workflow runs.",
-        }
+        readiness = self._ensure_backend_ready(loaded_before=loaded_before)
+        return _comfyui_load_payload(
+            backend="comfyui",
+            loaded_before=loaded_before,
+            loaded_after=self._client is not None,
+            readiness=readiness,
+            note=(
+                "ComfyUI backend is ready; model weights are loaded by ComfyUI "
+                "when a workflow runs."
+            ),
+        )
 
     def unload(self) -> dict[str, object]:
         loaded_before = self._client is not None
@@ -103,7 +98,7 @@ class ComfyUIWorkflowProvider(ProviderBase):
         workflow = _load_prompt(workflow_bytes, workflow_filename=workflow_filename)
         base_dir = Path(workflow_base_dir) if workflow_base_dir else None
         staged_inputs = _stage_external_inputs(workflow, base_dir, self._config.input_root)
-        client = self._load_client()
+        client = self._ready_client()
 
         prompt_id = client.queue_prompt(workflow)
         history_item = client.wait(
@@ -142,6 +137,19 @@ class ComfyUIWorkflowProvider(ProviderBase):
                 self._client = ComfyUIClient(self._config)
         return self._client
 
+    def _ready_client(self) -> Any:
+        client = self._load_client()
+        client.ensure_ready()
+        return client
+
+    def _ensure_backend_ready(self, *, loaded_before: bool) -> dict[str, object]:
+        try:
+            return self._load_client().ensure_ready()
+        except Exception:
+            if not loaded_before:
+                self._client = None
+            raise
+
 
 class ComfyUIClient:
     def __init__(self, config: ComfyUIWorkflowConfig) -> None:
@@ -151,6 +159,74 @@ class ComfyUIClient:
 
     def check_ready(self) -> dict[str, Any]:
         return self._http_json("GET", "/system_stats")
+
+    def ensure_ready(
+        self,
+        *,
+        startup_timeout: float = 180.0,
+        poll_interval: float = 1.0,
+    ) -> dict[str, object]:
+        try:
+            self.check_ready()
+            return {
+                "ok": True,
+                "backend": "comfyui",
+                "action": "connect",
+                "backend_started": False,
+                "server": self.server,
+            }
+        except Exception as first_exc:
+            if not self._config.windows_bridge:
+                raise RuntimeError(
+                    f"ComfyUI backend is not reachable at {self.server}."
+                ) from first_exc
+
+        start_pid = self._start_windows_backend()
+        deadline = time.time() + startup_timeout
+        last_exc: Exception | None = None
+        while time.time() <= deadline:
+            try:
+                self.check_ready()
+                result = {
+                    "ok": True,
+                    "backend": "comfyui",
+                    "action": "start_backend",
+                    "backend_started": True,
+                    "server": self.server,
+                }
+                if start_pid:
+                    result["start_pid"] = start_pid
+                return result
+            except Exception as exc:
+                last_exc = exc
+                if poll_interval > 0:
+                    time.sleep(poll_interval)
+
+        raise TimeoutError(
+            f"timeout waiting for ComfyUI backend at {self.server}"
+        ) from last_exc
+
+    def _start_windows_backend(self) -> str | None:
+        script = self._config.scripts_root / "start_windows_comfyui.ps1"
+        if not script.exists():
+            raise RuntimeError(f"ComfyUI start script not found: {script}")
+        command = [
+            "powershell.exe",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(script),
+        ]
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            timeout=60,
+            env=self._windows_env(),
+        )
+        if completed.returncode != 0:
+            stderr = _decode_process_output(completed.stderr)
+            raise RuntimeError(stderr or "failed to start ComfyUI backend")
+        return _decode_process_output(completed.stdout) or None
 
     def queue_prompt(self, prompt: dict[str, Any]) -> str:
         body = {"prompt": prompt, "client_id": self.client_id}
@@ -302,6 +378,39 @@ class ComfyUIClient:
         if port is not None:
             env["COMFYUI_PORT"] = str(port)
         return env
+
+
+def _comfyui_load_payload(
+    *,
+    backend: str,
+    loaded_before: bool,
+    loaded_after: bool,
+    readiness: dict[str, object],
+    note: str,
+    extra: dict[str, object] | None = None,
+) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "ok": True,
+        "backend": backend,
+        "action": readiness.get("action", "connect"),
+        "loaded_before": loaded_before,
+        "loaded_after": loaded_after,
+        "load_scope": "comfyui_backend",
+        "backend_started": bool(readiness.get("backend_started", False)),
+        "server": readiness.get("server", ""),
+        "note": note,
+    }
+    if readiness.get("start_pid"):
+        payload["start_pid"] = readiness["start_pid"]
+    if extra:
+        payload.update(extra)
+    return payload
+
+
+def _decode_process_output(raw: object) -> str:
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", errors="replace").strip()
+    return str(raw or "").strip()
 
 
 def _load_prompt(workflow_bytes: bytes, *, workflow_filename: str | None = None) -> dict[str, Any]:

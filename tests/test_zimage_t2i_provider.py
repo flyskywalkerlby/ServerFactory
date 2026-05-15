@@ -12,11 +12,17 @@ class FakeComfyClient:
         self.queued_prompts = []
         self.wait_calls = []
         self.fetch_calls = []
-        self.check_ready_calls = 0
+        self.ensure_ready_calls = 0
 
-    def check_ready(self):
-        self.check_ready_calls += 1
-        return {"system_stats": {"devices": []}}
+    def ensure_ready(self):
+        self.ensure_ready_calls += 1
+        return {
+            "ok": True,
+            "backend": "comfyui",
+            "action": "connect",
+            "backend_started": False,
+            "server": "http://comfy:8188",
+        }
 
     def queue_prompt(self, prompt):
         self.queued_prompts.append(prompt)
@@ -118,6 +124,7 @@ def test_zimage_t2i_provider_patches_workflow_and_returns_images(tmp_path: Path)
     assert provider.metadata.id == "zimage-t2i"
     assert provider.metadata.modality == "image-generation"
     assert provider.metadata.loaded is True
+    assert fake_client.ensure_ready_calls == 1
     queued = fake_client.queued_prompts[0]
     assert queued["14"]["inputs"]["text"] == "quiet mountain shrine at dusk"
     assert queued["15"]["inputs"]["text"] == "low quality"
@@ -182,7 +189,7 @@ def test_zimage_t2i_provider_load_checks_workflow_and_backend_without_generation
     result = provider.load()
 
     assert provider.metadata.loaded is True
-    assert fake_client.check_ready_calls == 1
+    assert fake_client.ensure_ready_calls == 1
     assert fake_client.queued_prompts == []
     assert result == {
         "ok": True,
@@ -190,10 +197,11 @@ def test_zimage_t2i_provider_load_checks_workflow_and_backend_without_generation
         "action": "connect",
         "loaded_before": False,
         "loaded_after": True,
-        "load_scope": "comfyui_client",
+        "load_scope": "comfyui_backend",
+        "backend_started": False,
         "server": "http://comfy:8188",
         "base_workflow": str(base_workflow),
-        "note": "ZImage weights are loaded by ComfyUI when an image generation workflow runs.",
+        "note": "ComfyUI backend is ready; ZImage weights load when an image generation workflow runs.",
     }
 
 

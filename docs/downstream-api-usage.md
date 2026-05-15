@@ -912,11 +912,11 @@ curl -X POST http://127.0.0.1:8866/v1/models/voxcpm2-tts/load \
 | `faster-whisper-large-v3` | `model` | 在 ServerFactory 进程里加载 faster-whisper，后续 ASR 复用 |
 | `sam3-image` | `model` | 在 ServerFactory 进程里加载 SAM3 processor/model，后续分割复用 |
 | `indextts2` | `worker` | 启动常驻 worker，并在 `indextts` conda 环境里加载模型 |
-| `zimage-t2i` | `comfyui_client` | 检查固定 ComfyUI 后端并建立 client；ZImage 权重由 ComfyUI 在生图 workflow 执行时加载 |
-| `ltx23-video` | `comfyui_client` | 检查固定 ComfyUI 后端、验证 LTX2.3 workflow；权重由 ComfyUI 在视频 workflow 执行时加载 |
-| `comfyui-workflow` | `comfyui_client` | 检查固定 ComfyUI 后端并建立 client；具体权重由上传的 workflow 决定 |
+| `zimage-t2i` | `comfyui_backend` | 验证 ZImage workflow，启动或检查固定 ComfyUI 后端；ZImage 权重由 ComfyUI 在生图 workflow 执行时加载 |
+| `ltx23-video` | `comfyui_backend` | 验证 LTX2.3 workflow，启动或检查固定 ComfyUI 后端；权重由 ComfyUI 在视频 workflow 执行时加载 |
+| `comfyui-workflow` | `comfyui_backend` | 启动或检查固定 ComfyUI 后端；具体权重由上传的 workflow 决定 |
 
-如果不提前调用 `/load`，第一次真实任务仍会 lazy load；只是第一次请求会更慢。ComfyUI 系列不会自动启动 ComfyUI 进程，固定的 `8188` ComfyUI server 必须已经在线。
+如果不提前调用 `/load`，第一次真实任务仍会 lazy load；只是第一次请求会更慢。ComfyUI 系列会先请求 `/system_stats`，如果固定 `8188` 后端未在线，并且启用了默认 Windows bridge，就调用 `start_windows_comfyui.ps1` 启动 ComfyUI，然后等待后端 ready 再提交 workflow。
 
 `indextts2` 默认 `worker` 模式的返回会额外包含 `runtime` 和 `worker_pid`：
 
