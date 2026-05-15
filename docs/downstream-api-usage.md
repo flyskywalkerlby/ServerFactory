@@ -25,6 +25,7 @@ conda run -n vllm16 python -m serverfactory.main
 | `voxcpm2-tts` | `vllm16` 主进程 | 本地 TTS |
 | `faster-whisper-large-v3` | `vllm16` 主进程 | 本地 ASR |
 | `sam3-image` | `vllm16` 主进程 | 本地图片分割 |
+| `comfyui-workflow` | `vllm16` 主进程调用 Windows ComfyUI API | 默认通过 PowerShell bridge 访问 `http://127.0.0.1:8188` |
 | `indextts2` | 服务端自动调用 `conda run -n indextts` | 依赖和主进程隔离，下游不用关心 |
 
 下游 client 不需要安装模型环境，也不需要 `vllm16`。只要能访问 ServerFactory 的 HTTP 地址，并能运行普通 Python 脚本即可。
@@ -80,6 +81,7 @@ Client 按模型拆分，一个模型一个文件。当前可直接复制使用�
 clients/voxcpm2-tts.py
 clients/indextts2.py
 clients/sam3-image.py
+clients/comfyui-workflow.py
 ```
 
 VoxCPM2 直接传文本：
@@ -126,6 +128,25 @@ python sam3-image.py \
   --output-dir sam3-masks
 ```
 
+ComfyUI 传 API workflow JSON，返回图片、音频等输出文件：
+
+```bash
+python comfyui-workflow.py \
+  --base-url http://127.0.0.1:8000 \
+  --workflow workflow_api.json \
+  --output-dir comfyui-outputs
+```
+
+如果 workflow 里 `LoadImage` 或 `LoadAudio` 使用相对路径，传服务端可访问的基准目录：
+
+```bash
+python comfyui-workflow.py \
+  --base-url http://127.0.0.1:8000 \
+  --workflow workflow_api.json \
+  --workflow-base-dir /path/to/workflow-assets \
+  --output-dir comfyui-outputs
+```
+
 ## 5. 接口总览
 
 | 用途 | 方法 | 路径 | 说明 |
@@ -136,6 +157,7 @@ python sam3-image.py \
 | 文本转语音 | POST | `/v1/audio/speech` | 输入文本，返回 WAV 音频 |
 | 语音转文字 | POST | `/v1/audio/transcriptions` | 上传音频文件，返回识别文本和分段 |
 | 图片分割 | POST | `/v1/images/segments` | 上传图片和文本 prompt，返回 box、score、mask |
+| ComfyUI workflow | POST | `/v1/comfyui/workflows` | 上传 ComfyUI API workflow JSON，返回生成结果 |
 
 ## 6. 健康检查
 
@@ -167,6 +189,13 @@ GET /v1/models
 {
   "object": "list",
   "data": [
+    {
+      "id": "comfyui-workflow",
+      "object": "model",
+      "modality": "workflow",
+      "backend": "comfyui",
+      "loaded": false
+    },
     {
       "id": "faster-whisper-large-v3",
       "object": "model",
@@ -368,7 +397,93 @@ curl -X POST http://127.0.0.1:8000/v1/images/segments \
   -F file=@input.png
 ```
 
-## 10. 语音转文字 ASR
+## 10. ComfyUI Workflow
+
+### 基本信息
+
+| 项 | 值 |
+|---|---|
+| 方法 | POST |
+| 路径 | `/v1/comfyui/workflows` |
+| Content-Type | `multipart/form-data` |
+| 返回类型 | `application/json` |
+| 当前模型 | `comfyui-workflow` |
+
+### 参数
+
+| 参数 | 必填 | 类型 | 默认值 | 说明 |
+|---|---:|---|---|---|
+| `model` | 是 | string | 无 | 固定传 `comfyui-workflow` |
+| `workflow` | 是 | file | 无 | ComfyUI API workflow JSON，不是 UI graph JSON |
+| `workflow_base_dir` | 否 | string | `null` | 相对 `LoadImage`、`LoadAudio` 输入的服务端基准目录 |
+| `return_files` | 否 | boolean | `true` | 是否把输出文件以 base64 放进响应 |
+| `timeout` | 否 | number | 服务端配置 | 单次 workflow 等待超时秒数 |
+
+`workflow` 可以是 ComfyUI API prompt 对象，也可以是包含 `prompt` 字段的 wrapper。服务端会把 `LoadImage` 和 `LoadAudio` 中的外部路径复制到 ComfyUI `input` 目录，再提交给 ComfyUI。
+
+### Client 示例
+
+```bash
+python comfyui-workflow.py \
+  --base-url http://127.0.0.1:8000 \
+  --workflow workflow_api.json \
+  --output-dir comfyui-outputs
+```
+
+只要看元数据、不把文件塞进 HTTP 响应：
+
+```bash
+python comfyui-workflow.py \
+  --base-url http://127.0.0.1:8000 \
+  --workflow workflow_api.json \
+  --output-dir comfyui-outputs \
+  --no-return-files
+```
+
+### curl 示例
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/comfyui/workflows \
+  -H 'Authorization: Bearer serverfactory-token' \
+  -F model=comfyui-workflow \
+  -F return_files=true \
+  -F workflow=@workflow_api.json
+```
+
+### 成功返回示例
+
+```json
+{
+  "model": "comfyui-workflow",
+  "prompt_id": "prompt-1",
+  "status": {
+    "status_str": "success"
+  },
+  "staged_inputs": [
+    {
+      "node_id": "12",
+      "field": "image",
+      "source": "/path/to/input.png",
+      "staged": "input.png"
+    }
+  ],
+  "outputs": [
+    {
+      "node_id": "22",
+      "kind": "images",
+      "filename": "ComfyUI_00001_.png",
+      "subfolder": "",
+      "type": "output",
+      "size_bytes": 123456,
+      "content_base64": "..."
+    }
+  ]
+}
+```
+
+直接使用 client 时，`content_base64` 会自动保存成输出文件，完整响应会保存到 `run_manifest.json`。
+
+## 11. 语音转文字 ASR
 
 ### 基本信息
 
@@ -455,7 +570,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 | `end` | number | 结束时间，单位秒 |
 | `text` | string | 该分段文本 |
 
-## 11. 模型健康检查
+## 12. 模型健康检查
 
 请求：
 
@@ -463,6 +578,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 GET /v1/models/voxcpm2-tts/health
 GET /v1/models/indextts2/health
 GET /v1/models/sam3-image/health
+GET /v1/models/comfyui-workflow/health
 GET /v1/models/faster-whisper-large-v3/health
 ```
 
@@ -487,7 +603,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 12. 错误返回格式
+## 13. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -505,16 +621,19 @@ GET /v1/models/faster-whisper-large-v3/health
 | 状态码 | 类型 | 说明 |
 |---:|---|---|
 | 400 | `unsupported_model` / `wrong_modality` | 参数或模型用途不对 |
+| 400 | `invalid_workflow` / `missing_workflow_input` | ComfyUI workflow JSON 无效，或输入文件路径不存在 |
 | 401 | `unauthorized` | 缺少 token 或 token 错误 |
 | 404 | `unknown_model` | 模型 ID 不存在 |
 | 422 | FastAPI validation error | 必填参数缺失或类型错误 |
+| 504 | `workflow_timeout` | ComfyUI workflow 超时 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 13. 调用建议
+## 14. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。
 - SAM3 返回的是 JSON，mask 在 `mask_png_base64` 字段里；直接用 client 会自动写成 PNG 文件。
+- ComfyUI workflow 可能耗时很长；下游 `--request-timeout` 应设置到覆盖完整生成时长。
 - ASR 上传文件建议优先使用 WAV；其他格式是否可用取决于服务端音频解码环境。
 - 长文本 TTS 和长音频 ASR 都可能耗时较长，下游请求超时时间建议设置到数分钟级。
 - 当前每个模型 provider 内部串行执行请求，适合先保证稳定性；高并发场景后续再加队列或 worker。

@@ -6,9 +6,11 @@ ServerFactory is a local model API gateway. The first target is audio:
 - IndexTTS2 from `/mnt/d/Novel2Anime/models/TTS/IndexTTS-2`
 - faster-whisper large-v3 ASR from `/mnt/d/Models/ASR/faster-whisper-large-v3`
 - SAM3 image segmentation from `/mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt`
+- ComfyUI API workflows through the existing Windows ComfyUI server
 
 The service is designed to run locally by default and can be exposed to other machines through SSH tunneling or by binding to a LAN interface with bearer-token auth enabled.
 IndexTTS2 runs through the existing `indextts` conda environment by default, so its dependency versions stay isolated from the main API process.
+ComfyUI workflows use the existing NovelToAnime PowerShell bridge by default, so downstream callers only talk to ServerFactory.
 
 ## Development
 
@@ -43,6 +45,7 @@ Copyable downstream clients:
 - [clients/voxcpm2-tts.py](clients/voxcpm2-tts.py)
 - [clients/indextts2.py](clients/indextts2.py)
 - [clients/sam3-image.py](clients/sam3-image.py)
+- [clients/comfyui-workflow.py](clients/comfyui-workflow.py)
 
 SSH tunnel from another machine:
 
@@ -90,6 +93,15 @@ python clients/sam3-image.py \
   --image input.png \
   --prompt 'person on the right' \
   --output-dir sam3-masks
+```
+
+ComfyUI workflow:
+
+```bash
+python clients/comfyui-workflow.py \
+  --base-url http://127.0.0.1:8000 \
+  --workflow workflow_api.json \
+  --output-dir comfyui-outputs
 ```
 
 ASR:
