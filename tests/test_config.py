@@ -48,6 +48,27 @@ def test_default_config_targets_known_local_audio_models() -> None:
     )
     assert settings.models.comfyui_workflow.timeout == 7200.0
     assert settings.models.comfyui_workflow.poll_interval == 1.0
+    assert settings.models.zimage_t2i.base_workflow == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/zimage/workflows/zimage_t2i_no_lora_api.json"
+    )
+    assert settings.models.zimage_t2i.server == "http://127.0.0.1:8188"
+    assert settings.models.zimage_t2i.windows_bridge is True
+    assert settings.models.zimage_t2i.scripts_root == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/scripts"
+    )
+    assert settings.models.zimage_t2i.input_root == Path(
+        "/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input"
+    )
+    assert settings.models.zimage_t2i.timeout == 7200.0
+    assert settings.models.zimage_t2i.poll_interval == 1.0
+    assert settings.models.zimage_t2i.negative_prompt == ""
+    assert settings.models.zimage_t2i.width == 1280
+    assert settings.models.zimage_t2i.height == 720
+    assert settings.models.zimage_t2i.steps == 8
+    assert settings.models.zimage_t2i.cfg == 1.0
+    assert settings.models.zimage_t2i.denoise == 1.0
+    assert settings.models.zimage_t2i.batch_size == 1
+    assert settings.models.zimage_t2i.filename_prefix == "serverfactory/zimage"
 
 
 def test_config_can_be_overridden_from_yaml(tmp_path: Path) -> None:
@@ -95,6 +116,22 @@ models:
     input_root: /comfy/input
     timeout: 33
     poll_interval: 0.25
+  zimage_t2i:
+    base_workflow: /workflows/zimage.json
+    server: http://comfy:8188
+    windows_bridge: false
+    scripts_root: /scripts/comfyui
+    input_root: /comfy/input
+    timeout: 44
+    poll_interval: 0.5
+    negative_prompt: low quality
+    width: 1024
+    height: 576
+    steps: 12
+    cfg: 1.5
+    denoise: 0.9
+    batch_size: 2
+    filename_prefix: custom/zimage
 """,
         encoding="utf-8",
     )
@@ -136,3 +173,18 @@ models:
     assert settings.models.comfyui_workflow.input_root == Path("/comfy/input")
     assert settings.models.comfyui_workflow.timeout == 33.0
     assert settings.models.comfyui_workflow.poll_interval == 0.25
+    assert settings.models.zimage_t2i.base_workflow == Path("/workflows/zimage.json")
+    assert settings.models.zimage_t2i.server == "http://comfy:8188"
+    assert settings.models.zimage_t2i.windows_bridge is False
+    assert settings.models.zimage_t2i.scripts_root == Path("/scripts/comfyui")
+    assert settings.models.zimage_t2i.input_root == Path("/comfy/input")
+    assert settings.models.zimage_t2i.timeout == 44.0
+    assert settings.models.zimage_t2i.poll_interval == 0.5
+    assert settings.models.zimage_t2i.negative_prompt == "low quality"
+    assert settings.models.zimage_t2i.width == 1024
+    assert settings.models.zimage_t2i.height == 576
+    assert settings.models.zimage_t2i.steps == 12
+    assert settings.models.zimage_t2i.cfg == 1.5
+    assert settings.models.zimage_t2i.denoise == 0.9
+    assert settings.models.zimage_t2i.batch_size == 2
+    assert settings.models.zimage_t2i.filename_prefix == "custom/zimage"

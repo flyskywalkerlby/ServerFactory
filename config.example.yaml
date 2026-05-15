@@ -46,3 +46,19 @@ models:
     input_root: /mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input
     timeout: 7200
     poll_interval: 1
+  zimage_t2i:
+    base_workflow: /home/lby/GitHub/NovelToAnime/server/comfyui/zimage/workflows/zimage_t2i_no_lora_api.json
+    server: http://127.0.0.1:8188
+    windows_bridge: true
+    scripts_root: /home/lby/GitHub/NovelToAnime/server/comfyui/scripts
+    input_root: /mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input
+    timeout: 7200
+    poll_interval: 1
+    negative_prompt: ""
+    width: 1280
+    height: 720
+    steps: 8
+    cfg: 1.0
+    denoise: 1.0
+    batch_size: 1
+    filename_prefix: serverfactory/zimage

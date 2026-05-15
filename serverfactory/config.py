@@ -66,12 +66,34 @@ class ComfyUIWorkflowConfig:
 
 
 @dataclass(frozen=True)
+class ZImageT2IConfig:
+    base_workflow: Path = Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/zimage/workflows/zimage_t2i_no_lora_api.json"
+    )
+    server: str = "http://127.0.0.1:8188"
+    windows_bridge: bool = True
+    scripts_root: Path = Path("/home/lby/GitHub/NovelToAnime/server/comfyui/scripts")
+    input_root: Path = Path("/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input")
+    timeout: float = 7200.0
+    poll_interval: float = 1.0
+    negative_prompt: str = ""
+    width: int = 1280
+    height: int = 720
+    steps: int = 8
+    cfg: float = 1.0
+    denoise: float = 1.0
+    batch_size: int = 1
+    filename_prefix: str = "serverfactory/zimage"
+
+
+@dataclass(frozen=True)
 class ModelsConfig:
     voxcpm2_tts: VoxCPM2Config = field(default_factory=VoxCPM2Config)
     faster_whisper_large_v3: FasterWhisperConfig = field(default_factory=FasterWhisperConfig)
     indextts2: IndexTTS2Config = field(default_factory=IndexTTS2Config)
     sam3_image: Sam3ImageConfig = field(default_factory=Sam3ImageConfig)
     comfyui_workflow: ComfyUIWorkflowConfig = field(default_factory=ComfyUIWorkflowConfig)
+    zimage_t2i: ZImageT2IConfig = field(default_factory=ZImageT2IConfig)
 
 
 @dataclass(frozen=True)
@@ -128,6 +150,10 @@ def _apply_settings(settings: Settings, raw: dict[str, Any]) -> Settings:
             comfyui_workflow=_apply_comfyui_workflow(
                 settings.models.comfyui_workflow,
                 _mapping(models_raw.get("comfyui_workflow") or {}, "models.comfyui_workflow"),
+            ),
+            zimage_t2i=_apply_zimage_t2i(
+                settings.models.zimage_t2i,
+                _mapping(models_raw.get("zimage_t2i") or {}, "models.zimage_t2i"),
             ),
         ),
     )
@@ -205,6 +231,27 @@ def _apply_comfyui_workflow(
         input_root=Path(raw.get("input_root", config.input_root)),
         timeout=float(raw.get("timeout", config.timeout)),
         poll_interval=float(raw.get("poll_interval", config.poll_interval)),
+    )
+
+
+def _apply_zimage_t2i(config: ZImageT2IConfig, raw: dict[str, Any]) -> ZImageT2IConfig:
+    return replace(
+        config,
+        base_workflow=Path(raw.get("base_workflow", config.base_workflow)),
+        server=str(raw.get("server", config.server)),
+        windows_bridge=bool(raw.get("windows_bridge", config.windows_bridge)),
+        scripts_root=Path(raw.get("scripts_root", config.scripts_root)),
+        input_root=Path(raw.get("input_root", config.input_root)),
+        timeout=float(raw.get("timeout", config.timeout)),
+        poll_interval=float(raw.get("poll_interval", config.poll_interval)),
+        negative_prompt=str(raw.get("negative_prompt", config.negative_prompt)),
+        width=int(raw.get("width", config.width)),
+        height=int(raw.get("height", config.height)),
+        steps=int(raw.get("steps", config.steps)),
+        cfg=float(raw.get("cfg", config.cfg)),
+        denoise=float(raw.get("denoise", config.denoise)),
+        batch_size=int(raw.get("batch_size", config.batch_size)),
+        filename_prefix=str(raw.get("filename_prefix", config.filename_prefix)),
     )
 
 
