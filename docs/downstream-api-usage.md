@@ -25,6 +25,7 @@ conda run -n vllm16 python -m serverfactory.main
 | `voxcpm2-tts` | `vllm16` 主进程 | 本地 TTS |
 | `faster-whisper-large-v3` | `vllm16` 主进程 | 本地 ASR |
 | `sam3-image` | `vllm16` 主进程 | 本地图片分割 |
+| `zimage-t2i` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
 | `comfyui-workflow` | `vllm16` 主进程调用 Windows ComfyUI API | 默认通过 PowerShell bridge 访问 `http://127.0.0.1:8188` |
 | `indextts2` | 服务端自动调用 `conda run -n indextts` | 依赖和主进程隔离，下游不用关心 |
 
@@ -82,6 +83,7 @@ clients/voxcpm2-tts.py
 clients/indextts2.py
 clients/sam3-image.py
 clients/comfyui-workflow.py
+clients/zimage-t2i.py
 ```
 
 VoxCPM2 直接传文本：
@@ -128,6 +130,18 @@ python sam3-image.py \
   --output-dir sam3-masks
 ```
 
+ZImage 传最终 prompt 和生成参数，返回 PNG：
+
+```bash
+python zimage-t2i.py \
+  --base-url http://127.0.0.1:8000 \
+  --prompt 'YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
+  --width 768 \
+  --height 432 \
+  --seed 20260515 \
+  --output-dir zimage-outputs
+```
+
 ComfyUI 传 API workflow JSON，返回图片、音频等输出文件：
 
 ```bash
@@ -157,6 +171,7 @@ python comfyui-workflow.py \
 | 文本转语音 | POST | `/v1/audio/speech` | 输入文本，返回 WAV 音频 |
 | 语音转文字 | POST | `/v1/audio/transcriptions` | 上传音频文件，返回识别文本和分段 |
 | 图片分割 | POST | `/v1/images/segments` | 上传图片和文本 prompt，返回 box、score、mask |
+| 图片生成 | POST | `/v1/images/generations` | 传 prompt 和生成参数，返回生成图片 |
 | ComfyUI workflow | POST | `/v1/comfyui/workflows` | 上传 ComfyUI API workflow JSON，返回生成结果 |
 
 ## 6. 健康检查
@@ -222,6 +237,13 @@ GET /v1/models
       "object": "model",
       "modality": "vision",
       "backend": "sam3",
+      "loaded": false
+    },
+    {
+      "id": "zimage-t2i",
+      "object": "model",
+      "modality": "image-generation",
+      "backend": "comfyui-zimage",
       "loaded": false
     }
   ]
@@ -397,7 +419,98 @@ curl -X POST http://127.0.0.1:8000/v1/images/segments \
   -F file=@input.png
 ```
 
-## 10. ComfyUI Workflow
+## 10. 图片生成 ZImage
+
+### 基本信息
+
+| 项 | 值 |
+|---|---|
+| 方法 | POST |
+| 路径 | `/v1/images/generations` |
+| Content-Type | `application/x-www-form-urlencoded` 或 `multipart/form-data` |
+| 返回类型 | `application/json` |
+| 当前模型 | `zimage-t2i` |
+
+### 参数
+
+| 参数 | 必填 | 类型 | 默认值 | 说明 |
+|---|---:|---|---|---|
+| `model` | 是 | string | 无 | 固定传 `zimage-t2i` |
+| `prompt` | 是 | string | 无 | 最终送入 ZImage 的完整 prompt |
+| `negative_prompt` | 否 | string | `""` | 负向 prompt |
+| `width` | 否 | integer | `1280` | 输出宽度 |
+| `height` | 否 | integer | `720` | 输出高度 |
+| `seed` | 否 | integer | 随机 | 生成 seed |
+| `steps` | 否 | integer | `8` | 采样步数 |
+| `cfg` | 否 | number | `1.0` | CFG 值 |
+| `denoise` | 否 | number | `1.0` | 去噪强度 |
+| `batch_size` | 否 | integer | `1` | 批量数量 |
+| `filename_prefix` | 否 | string | `serverfactory/zimage` | ComfyUI 输出文件前缀 |
+| `return_files` | 否 | boolean | `true` | 是否把图片 base64 放进响应 |
+| `timeout` | 否 | number | 服务端配置 | 单次生成等待超时秒数 |
+
+### Client 示例
+
+```bash
+python zimage-t2i.py \
+  --base-url http://127.0.0.1:8000 \
+  --prompt 'YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
+  --width 768 \
+  --height 432 \
+  --seed 20260515 \
+  --output-dir zimage-outputs
+```
+
+### curl 示例
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/images/generations \
+  -H 'Authorization: Bearer serverfactory-token' \
+  -F model=zimage-t2i \
+  -F prompt='YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
+  -F width=768 \
+  -F height=432 \
+  -F seed=20260515
+```
+
+### 成功返回示例
+
+```json
+{
+  "model": "zimage-t2i",
+  "prompt_id": "prompt-1",
+  "status": {
+    "status_str": "success"
+  },
+  "parameters": {
+    "prompt": "...",
+    "negative_prompt": "",
+    "width": 768,
+    "height": 432,
+    "seed": 20260515,
+    "steps": 8,
+    "cfg": 1.0,
+    "denoise": 1.0,
+    "batch_size": 1,
+    "filename_prefix": "serverfactory/zimage"
+  },
+  "outputs": [
+    {
+      "node_id": "22",
+      "kind": "images",
+      "filename": "zimage_00001_.png",
+      "subfolder": "serverfactory\\zimage",
+      "type": "output",
+      "size_bytes": 123456,
+      "content_base64": "..."
+    }
+  ]
+}
+```
+
+直接使用 client 时，`content_base64` 会自动保存成 PNG，完整响应会保存到 `run_manifest.json`。
+
+## 11. ComfyUI Workflow
 
 ### 基本信息
 
@@ -483,7 +596,7 @@ curl -X POST http://127.0.0.1:8000/v1/comfyui/workflows \
 
 直接使用 client 时，`content_base64` 会自动保存成输出文件，完整响应会保存到 `run_manifest.json`。
 
-## 11. 语音转文字 ASR
+## 12. 语音转文字 ASR
 
 ### 基本信息
 
@@ -570,7 +683,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 | `end` | number | 结束时间，单位秒 |
 | `text` | string | 该分段文本 |
 
-## 12. 模型健康检查
+## 13. 模型健康检查
 
 请求：
 
@@ -578,6 +691,7 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
 GET /v1/models/voxcpm2-tts/health
 GET /v1/models/indextts2/health
 GET /v1/models/sam3-image/health
+GET /v1/models/zimage-t2i/health
 GET /v1/models/comfyui-workflow/health
 GET /v1/models/faster-whisper-large-v3/health
 ```
@@ -603,7 +717,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 13. 错误返回格式
+## 14. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -628,11 +742,12 @@ GET /v1/models/faster-whisper-large-v3/health
 | 504 | `workflow_timeout` | ComfyUI workflow 超时 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 14. 调用建议
+## 15. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。
 - SAM3 返回的是 JSON，mask 在 `mask_png_base64` 字段里；直接用 client 会自动写成 PNG 文件。
+- ZImage 返回的是 JSON，图片在 `content_base64` 字段里；直接用 client 会自动写成 PNG 文件。
 - ComfyUI workflow 可能耗时很长；下游 `--request-timeout` 应设置到覆盖完整生成时长。
 - ASR 上传文件建议优先使用 WAV；其他格式是否可用取决于服务端音频解码环境。
 - 长文本 TTS 和长音频 ASR 都可能耗时较长，下游请求超时时间建议设置到数分钟级。

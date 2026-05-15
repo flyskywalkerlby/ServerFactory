@@ -6,11 +6,12 @@ ServerFactory is a local model API gateway. The first target is audio:
 - IndexTTS2 from `/mnt/d/Novel2Anime/models/TTS/IndexTTS-2`
 - faster-whisper large-v3 ASR from `/mnt/d/Models/ASR/faster-whisper-large-v3`
 - SAM3 image segmentation from `/mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt`
+- ZImage text-to-image through the existing Windows ComfyUI server
 - ComfyUI API workflows through the existing Windows ComfyUI server
 
 The service is designed to run locally by default and can be exposed to other machines through SSH tunneling or by binding to a LAN interface with bearer-token auth enabled.
 IndexTTS2 runs through the existing `indextts` conda environment by default, so its dependency versions stay isolated from the main API process.
-ComfyUI workflows use the existing NovelToAnime PowerShell bridge by default, so downstream callers only talk to ServerFactory.
+ZImage and raw ComfyUI workflows use the existing NovelToAnime PowerShell bridge by default, so downstream callers only talk to ServerFactory.
 
 ## Development
 
@@ -46,6 +47,7 @@ Copyable downstream clients:
 - [clients/indextts2.py](clients/indextts2.py)
 - [clients/sam3-image.py](clients/sam3-image.py)
 - [clients/comfyui-workflow.py](clients/comfyui-workflow.py)
+- [clients/zimage-t2i.py](clients/zimage-t2i.py)
 
 SSH tunnel from another machine:
 
@@ -93,6 +95,18 @@ python clients/sam3-image.py \
   --image input.png \
   --prompt 'person on the right' \
   --output-dir sam3-masks
+```
+
+ZImage text-to-image:
+
+```bash
+python clients/zimage-t2i.py \
+  --base-url http://127.0.0.1:8000 \
+  --prompt 'YOUR CONTEXT: You are a Japanese anime background artist. YOUR DRAWING: A quiet mountain shrine at dusk, no people are present.' \
+  --width 768 \
+  --height 432 \
+  --seed 20260515 \
+  --output-dir zimage-outputs
 ```
 
 ComfyUI workflow:
