@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from serverfactory.config import ComfyUIWorkflowConfig
+from serverfactory.providers.comfyui_workflow import ComfyUIWorkflowProvider
+
+
+class FakeComfyClient:
+    def __init__(self) -> None:
+        self.queued_prompts = []
+        self.wait_calls = []
+        self.fetch_calls = []
+
+    def queue_prompt(self, prompt):
+        self.queued_prompts.append(prompt)
+        return "prompt-1"
+
+    def wait(self, prompt_id: str, *, timeout: float, poll_interval: float):
+        self.wait_calls.append(
+            {"prompt_id": prompt_id, "timeout": timeout, "poll_interval": poll_interval}
+        )
+        return {
+            "status": {"status_str": "success"},
+            "outputs": {
+                "22": {
+                    "images": [
+                        {
+                            "filename": "ComfyUI_00001_.png",
+                            "subfolder": "",
+                            "type": "output",
+                        }
+                    ]
+                }
+            },
+        }
+
+    def fetch(self, item):
+        self.fetch_calls.append(item)
+        return b"fake-image-bytes"
+
+
+def test_comfyui_workflow_provider_stages_inputs_and_returns_outputs(tmp_path: Path) -> None:
+    source_image = tmp_path / "source.png"
+    source_image.write_bytes(b"source-image")
+    input_root = tmp_path / "comfy-input"
+    fake_client = FakeComfyClient()
+    provider = ComfyUIWorkflowProvider(
+        ComfyUIWorkflowConfig(
+            server="http://comfy:8188",
+            windows_bridge=False,
+            scripts_root=tmp_path / "scripts",
+            input_root=input_root,
+            timeout=7200.0,
+            poll_interval=1.0,
+        ),
+        client_factory=lambda cfg: fake_client,
+    )
+    workflow = {
+        "prompt": {
+            "12": {
+                "class_type": "LoadImage",
+                "inputs": {"image": str(source_image), "upload": "image"},
+            },
+            "22": {"class_type": "SaveImage", "inputs": {"filename_prefix": "demo"}},
+        }
+    }
+
+    result = provider.run_workflow(
+        json.dumps(workflow).encode("utf-8"),
+        workflow_filename="workflow.json",
+        return_files=True,
+        timeout=33.0,
+    )
+
+    assert provider.metadata.id == "comfyui-workflow"
+    assert provider.metadata.modality == "workflow"
+    assert provider.metadata.loaded is True
+    assert result["prompt_id"] == "prompt-1"
+    assert result["status"] == {"status_str": "success"}
+    assert result["staged_inputs"] == [
+        {
+            "node_id": "12",
+            "field": "image",
+            "source": str(source_image.resolve()),
+            "staged": "source.png",
+        }
+    ]
+    assert (input_root / "source.png").read_bytes() == b"source-image"
+    queued = fake_client.queued_prompts[0]
+    assert queued["12"]["inputs"]["image"] == "source.png"
+    assert fake_client.wait_calls == [
+        {"prompt_id": "prompt-1", "timeout": 33.0, "poll_interval": 1.0}
+    ]
+    assert fake_client.fetch_calls == [
+        {
+            "node_id": "22",
+            "output_kind": "images",
+            "filename": "ComfyUI_00001_.png",
+            "subfolder": "",
+            "type": "output",
+        }
+    ]
+    assert result["outputs"] == [
+        {
+            "node_id": "22",
+            "kind": "images",
+            "filename": "ComfyUI_00001_.png",
+            "subfolder": "",
+            "type": "output",
+            "size_bytes": 16,
+            "content_base64": "ZmFrZS1pbWFnZS1ieXRlcw==",
+        }
+    ]
+
+
+def test_comfyui_workflow_provider_can_return_metadata_without_files(tmp_path: Path) -> None:
+    fake_client = FakeComfyClient()
+    provider = ComfyUIWorkflowProvider(
+        ComfyUIWorkflowConfig(input_root=tmp_path / "input"),
+        client_factory=lambda cfg: fake_client,
+    )
+    workflow = {"1": {"class_type": "SaveImage", "inputs": {"filename_prefix": "demo"}}}
+
+    result = provider.run_workflow(json.dumps(workflow).encode("utf-8"), return_files=False)
+
+    assert fake_client.fetch_calls == []
+    assert result["outputs"] == [
+        {
+            "node_id": "22",
+            "kind": "images",
+            "filename": "ComfyUI_00001_.png",
+            "subfolder": "",
+            "type": "output",
+        }
+    ]
+
+
+def test_comfyui_workflow_provider_health_reports_bridge_paths(tmp_path: Path) -> None:
+    scripts_root = tmp_path / "scripts"
+    scripts_root.mkdir()
+    (scripts_root / "windows_comfyui_request.ps1").write_text("", encoding="utf-8")
+    (scripts_root / "windows_comfyui_fetch_file.ps1").write_text("", encoding="utf-8")
+    provider = ComfyUIWorkflowProvider(
+        ComfyUIWorkflowConfig(scripts_root=scripts_root, input_root=tmp_path / "input")
+    )
+
+    assert provider.health() == {
+        "ok": True,
+        "server": "http://127.0.0.1:8188",
+        "windows_bridge": True,
+        "scripts_root": str(scripts_root),
+        "scripts_root_exists": True,
+        "request_script_exists": True,
+        "fetch_script_exists": True,
+        "input_root": str(tmp_path / "input"),
+        "input_root_exists": False,
+        "loaded": False,
+    }
