@@ -8,6 +8,7 @@ def test_build_default_registry_registers_local_audio_models() -> None:
     registry = build_default_registry(Settings())
 
     assert [model.id for model in registry.list_models()] == [
+        "comfyui-workflow",
         "faster-whisper-large-v3",
         "indextts2",
         "sam3-image",

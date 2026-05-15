@@ -138,6 +138,40 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
         )
         return JSONResponse(_image_segments_payload(model, prompt, payload))
 
+    @app.post("/v1/comfyui/workflows", dependencies=[Depends(require_auth)])
+    async def comfyui_workflows(
+        workflow: Annotated[UploadFile, File()],
+        model: Annotated[str, Form()],
+        workflow_base_dir: Annotated[str | None, Form()] = None,
+        return_files: Annotated[bool, Form()] = True,
+        timeout: Annotated[float | None, Form()] = None,
+    ) -> JSONResponse:
+        provider = _provider_for(registry, model, "workflow")
+        run_workflow = getattr(provider, "run_workflow", None)
+        if run_workflow is None:
+            raise APIError(
+                400,
+                "unsupported_model",
+                f"Model '{model}' does not support ComfyUI workflows.",
+            )
+
+        try:
+            payload = run_workflow(
+                await workflow.read(),
+                workflow_filename=workflow.filename,
+                workflow_base_dir=workflow_base_dir,
+                return_files=return_files,
+                timeout=timeout,
+            )
+        except (TypeError, ValueError) as exc:
+            raise APIError(400, "invalid_workflow", str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise APIError(400, "missing_workflow_input", str(exc)) from exc
+        except TimeoutError as exc:
+            raise APIError(504, "workflow_timeout", str(exc)) from exc
+
+        return JSONResponse({"model": model, **payload})
+
     return app
 
 

@@ -91,6 +91,37 @@ class FakeVisionProvider(ProviderBase):
         }
 
 
+class FakeWorkflowProvider(ProviderBase):
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(id="fake-workflow", modality="workflow", backend="fake", loaded=True)
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def run_workflow(self, workflow_bytes: bytes, **kwargs: object) -> dict[str, object]:
+        self.calls.append({"workflow_bytes": workflow_bytes, **kwargs})
+        return {
+            "prompt_id": "prompt-1",
+            "status": {"status_str": "success"},
+            "staged_inputs": [],
+            "outputs": [
+                {
+                    "node_id": "22",
+                    "kind": "images",
+                    "filename": "ComfyUI_00001_.png",
+                    "subfolder": "",
+                    "type": "output",
+                    "size_bytes": 16,
+                    "content_base64": "ZmFrZS1pbWFnZS1ieXRlcw==",
+                }
+            ],
+        }
+
+
 def make_client(settings: Settings | None = None) -> TestClient:
     registry = ModelRegistry()
     registry.register(FakeTTSProvider())
@@ -105,6 +136,12 @@ def make_tts_client(provider: FakeTTSProvider) -> TestClient:
 
 
 def make_vision_client(provider: FakeVisionProvider) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(provider)
+    return TestClient(create_app(Settings(), registry))
+
+
+def make_workflow_client(provider: FakeWorkflowProvider) -> TestClient:
     registry = ModelRegistry()
     registry.register(provider)
     return TestClient(create_app(Settings(), registry))
@@ -244,6 +281,51 @@ def test_image_segments_endpoint_returns_base64_masks() -> None:
                 "score": 0.875,
                 "box": [0.0, 0.0, 1.0, 1.0],
                 "mask_png_base64": base64.b64encode(b"fake-mask-png").decode("ascii"),
+            }
+        ],
+    }
+
+
+def test_comfyui_workflows_endpoint_runs_uploaded_workflow() -> None:
+    provider = FakeWorkflowProvider()
+    client = make_workflow_client(provider)
+
+    response = client.post(
+        "/v1/comfyui/workflows",
+        data={
+            "model": "fake-workflow",
+            "workflow_base_dir": "/tmp/workflows",
+            "return_files": "true",
+            "timeout": "33",
+        },
+        files={"workflow": ("workflow.json", b'{"1": {}}', "application/json")},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls == [
+        {
+            "workflow_bytes": b'{"1": {}}',
+            "workflow_filename": "workflow.json",
+            "workflow_base_dir": "/tmp/workflows",
+            "return_files": True,
+            "timeout": 33.0,
+        }
+    ]
+    assert response.json() == {
+        "model": "fake-workflow",
+        "prompt_id": "prompt-1",
+        "status": {"status_str": "success"},
+        "staged_inputs": [],
+        "outputs": [
+            {
+                "node_id": "22",
+                "kind": "images",
+                "filename": "ComfyUI_00001_.png",
+                "subfolder": "",
+                "type": "output",
+                "size_bytes": 16,
+                "content_base64": "ZmFrZS1pbWFnZS1ieXRlcw==",
             }
         ],
     }
