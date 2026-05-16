@@ -764,8 +764,6 @@ curl -X POST http://127.0.0.1:8866/v1/images/edits \
 
 `images` 是上传图片字节，不是传本机路径。ServerFactory 会把图片暂存到 ComfyUI input 目录，然后把相对路径写进 LTX2.3 workflow。`image_frames` 的合法范围是 `0` 到 `frames - 1`；例如 `frames=89` 时，末帧序号是 `88`。
 
-LTX2.3 当前工作流是两阶段 latent 生成：第一阶段生成基础视频 latent，第二阶段做 latent upsample/refine。多关键帧请求会在这两个阶段都注入同一组 `images`、`image_frames`、`image_strengths`，避免 upsample 后只保留首帧约束。
-
 ### Client 示例
 
 ```bash
