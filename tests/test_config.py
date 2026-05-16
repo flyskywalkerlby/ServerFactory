@@ -111,6 +111,7 @@ def test_default_config_targets_known_local_audio_models() -> None:
     assert settings.models.ltx23_video.seconds == 3
     assert settings.models.ltx23_video.steps == 8
     assert settings.models.ltx23_video.filename_prefix == "serverfactory/ltx23"
+    assert settings.models.ltx23_video.input_subdir == "serverfactory/ltx23"
 
 
 def test_config_can_be_overridden_from_yaml(tmp_path: Path) -> None:
@@ -204,6 +205,7 @@ models:
     seconds: 4
     steps: 10
     filename_prefix: custom/ltx23
+    input_subdir: custom/uploaded-ltx23
 """,
         encoding="utf-8",
     )
@@ -288,3 +290,4 @@ models:
     assert settings.models.ltx23_video.seconds == 4
     assert settings.models.ltx23_video.steps == 10
     assert settings.models.ltx23_video.filename_prefix == "custom/ltx23"
+    assert settings.models.ltx23_video.input_subdir == "custom/uploaded-ltx23"

@@ -172,6 +172,22 @@ python clients/ltx23-video.py \
   --output-dir ltx23-outputs
 ```
 
+LTX2.3 image-conditioned video generation uploads image bytes; it does not send
+local file paths to the server:
+
+```bash
+python clients/ltx23-video.py \
+  --base-url http://127.0.0.1:8866 \
+  --prompt 'A cinematic camera move from the first image toward the second image.' \
+  --image start.png \
+  --image end.png \
+  --image-frames 0,88 \
+  --image-strengths 1.0,0.75 \
+  --frames 89 \
+  --fps 30 \
+  --output-dir ltx23-i2v-outputs
+```
+
 ComfyUI workflow:
 
 ```bash

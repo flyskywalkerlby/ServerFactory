@@ -114,6 +114,9 @@ USAGE_BY_MODALITY = {
             "height",
             "seed",
             "steps",
+            "images",
+            "image_frames",
+            "image_strengths",
             "filename_prefix",
             "return_files",
             "timeout",
@@ -377,6 +380,12 @@ def _curl_example(model_id: str, usage: dict[str, Any]) -> str:
         return (
             f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
             f"-F model={model_id} -F image=@input.png -F prompt='edit instruction'"
+        )
+    if endpoint == "/v1/videos/generations":
+        return (
+            f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
+            f"-F model={model_id} -F positive_prompt='video prompt' "
+            f"-F images=@start.png -F image_frames=0 -F image_strengths=1.0"
         )
     return (
         f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "

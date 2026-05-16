@@ -187,6 +187,88 @@ def test_ltx23_video_provider_builds_prompt_only_workflow_and_returns_video(
     }
 
 
+def test_ltx23_video_provider_stages_uploaded_images_for_i2v_workflow(
+    tmp_path: Path,
+) -> None:
+    base_workflow = tmp_path / "ltx23.json"
+    base_workflow.write_text(json.dumps({"base": {"inputs": {}}}), encoding="utf-8")
+    fake_client = FakeComfyClient()
+    builder_calls = []
+
+    def fake_builder(*, raw_workflow, segment, enable_audio_input=False):
+        builder_calls.append(
+            {
+                "raw_workflow": raw_workflow,
+                "segment": segment,
+                "enable_audio_input": enable_audio_input,
+            }
+        )
+        return {
+            "161": {
+                "class_type": "VHS_VideoCombine",
+                "inputs": {"filename_prefix": segment["filename_prefix"]},
+            }
+        }
+
+    provider = LTX23VideoProvider(
+        LTX23VideoConfig(
+            base_workflow=base_workflow,
+            vendor_root=tmp_path / "vendor",
+            server="http://comfy:8188",
+            windows_bridge=False,
+            scripts_root=tmp_path / "scripts",
+            input_root=tmp_path / "input",
+            timeout=7200.0,
+            poll_interval=0.25,
+            negative_prompt="default negative",
+            width=960,
+            height=544,
+            fps=30.0,
+            seconds=3,
+            steps=8,
+            filename_prefix="serverfactory/ltx23",
+        ),
+        client_factory=lambda cfg: fake_client,
+        workflow_builder=fake_builder,
+        frame_counter=lambda seconds, fps: 89,
+    )
+
+    result = provider.generate_video(
+        positive_prompt="cinematic shrine video",
+        seed=12345,
+        filename_prefix="serverfactory/ltx23/test",
+        images=[
+            {
+                "image_bytes": b"fake-start-png",
+                "image_filename": "start.png",
+                "frame": 0,
+                "strength": 1.0,
+            },
+            {
+                "image_bytes": b"fake-end-webp",
+                "image_filename": "end.webp",
+                "frame": 88,
+                "strength": 0.75,
+            },
+        ],
+        return_files=False,
+    )
+
+    segment_images = builder_calls[0]["segment"]["images"]
+    assert len(segment_images) == 2
+    assert segment_images[0]["path"].startswith("serverfactory/ltx23/")
+    assert segment_images[0]["path"].endswith(".png")
+    assert segment_images[0]["frame"] == 0
+    assert segment_images[0]["strength"] == 1.0
+    assert segment_images[1]["path"].startswith("serverfactory/ltx23/")
+    assert segment_images[1]["path"].endswith(".webp")
+    assert segment_images[1]["frame"] == 88
+    assert segment_images[1]["strength"] == 0.75
+    assert not (tmp_path / "input" / segment_images[0]["path"]).exists()
+    assert not (tmp_path / "input" / segment_images[1]["path"]).exists()
+    assert result["parameters"]["images"] == segment_images
+
+
 def test_ltx23_video_provider_load_checks_workflow_builder_and_backend_without_generation(
     tmp_path: Path,
 ) -> None:
@@ -339,5 +421,6 @@ def test_ltx23_video_provider_health_reports_paths(tmp_path: Path) -> None:
         "fetch_script_exists": True,
         "input_root": str(tmp_path / "input"),
         "input_root_exists": False,
+        "input_subdir": "serverfactory/ltx23",
         "loaded": False,
     }

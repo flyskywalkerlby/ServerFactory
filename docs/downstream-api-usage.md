@@ -44,7 +44,7 @@ cd /home/lby/GitHub/ServerFactory
 | `sam3-image` | `vllm16` 主进程 | 本地图片分割 |
 | `zimage-t2i` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
 | `zimage-i2i` | `vllm16` 主进程调用 Windows ComfyUI API | 下游上传图片文件，ServerFactory 暂存到 ComfyUI input 目录，不传下游本机路径 |
-| `ltx23-video` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
+| `ltx23-video` | `vllm16` 主进程调用 Windows ComfyUI API | 支持文生视频，也支持下游上传图片做图生视频/关键帧控制；下游不用直连 ComfyUI |
 | `comfyui-workflow` | `vllm16` 主进程调用 Windows ComfyUI API | 默认通过 PowerShell bridge 访问 `http://127.0.0.1:8188` |
 | `indextts2` | 服务端启动常驻 `indextts` worker | 依赖和主进程隔离，模型可保持加载，下游不用关心 |
 
@@ -755,9 +755,14 @@ curl -X POST http://127.0.0.1:8866/v1/images/edits \
 | `height` | 否 | integer | `720` | 输出高度 |
 | `seed` | 否 | integer | 随机 | 生成 seed |
 | `steps` | 否 | integer | `8` | 采样步数 |
+| `images` | 否 | file[] | 无 | 可重复的 multipart 文件字段，最多 5 张；不传则是文生视频 |
+| `image_frames` | 否 | string | 自动分布到视频首尾 | 逗号分隔的帧序号，数量必须和 `images` 一致，例如 `0,88` |
+| `image_strengths` | 否 | string | `0.8` | 逗号分隔的图片控制强度，数量必须和 `images` 一致，例如 `1.0,0.75` |
 | `filename_prefix` | 否 | string | `serverfactory/ltx23` | ComfyUI 输出文件前缀 |
 | `return_files` | 否 | boolean | `true` | 是否把视频 base64 放进响应 |
 | `timeout` | 否 | number | 服务端配置 | 单次生成等待超时秒数 |
+
+`images` 是上传图片字节，不是传本机路径。ServerFactory 会把图片暂存到 ComfyUI input 目录，然后把相对路径写进 LTX2.3 workflow。`image_frames` 的合法范围是 `0` 到 `frames - 1`；例如 `frames=89` 时，末帧序号是 `88`。
 
 ### Client 示例
 
@@ -771,6 +776,23 @@ python ltx23-video.py \
   --height 544 \
   --seed 20260515 \
   --output-dir ltx23-outputs
+```
+
+图生视频/关键帧控制：
+
+```bash
+python ltx23-video.py \
+  --base-url http://127.0.0.1:8866 \
+  --prompt 'A cinematic camera move from the first image toward the second image.' \
+  --image start.png \
+  --image end.png \
+  --image-frames 0,88 \
+  --image-strengths 1.0,0.75 \
+  --frames 89 \
+  --fps 30 \
+  --width 960 \
+  --height 544 \
+  --output-dir ltx23-i2v-outputs
 ```
 
 只想看任务元数据、不把 MP4 放进 HTTP 响应：
@@ -799,6 +821,21 @@ curl -X POST http://127.0.0.1:8866/v1/videos/generations \
   -F seed=20260515
 ```
 
+图生视频 curl：
+
+```bash
+curl -X POST http://127.0.0.1:8866/v1/videos/generations \
+  -H 'Authorization: Bearer serverfactory-token' \
+  -F model=ltx23-video \
+  -F positive_prompt='A cinematic camera move from the first image toward the second image.' \
+  -F images=@start.png \
+  -F images=@end.png \
+  -F image_frames=0,88 \
+  -F image_strengths=1.0,0.75 \
+  -F frames=89 \
+  -F fps=30
+```
+
 ### 成功返回示例
 
 ```json
@@ -817,7 +854,14 @@ curl -X POST http://127.0.0.1:8866/v1/videos/generations \
     "height": 544,
     "seed": 20260515,
     "steps": 8,
-    "filename_prefix": "serverfactory/ltx23"
+    "filename_prefix": "serverfactory/ltx23",
+    "images": [
+      {
+        "path": "serverfactory/ltx23/<uuid>.png",
+        "frame": 0,
+        "strength": 1.0
+      }
+    ]
   },
   "outputs": [
     {

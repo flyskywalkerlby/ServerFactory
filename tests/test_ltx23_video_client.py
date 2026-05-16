@@ -116,6 +116,62 @@ def test_ltx23_video_client_writes_outputs_and_manifest(tmp_path: Path) -> None:
     assert "timeout=33.0" in body
 
 
+def test_ltx23_video_client_uploads_images_as_multipart(tmp_path: Path) -> None:
+    module = load_client_module()
+    start_image = tmp_path / "start.png"
+    end_image = tmp_path / "end.webp"
+    start_image.write_bytes(b"fake-start-png")
+    end_image.write_bytes(b"fake-end-webp")
+    output_dir = tmp_path / "outputs"
+    response_body = {
+        "model": "ltx23-video",
+        "prompt_id": "prompt-1",
+        "status": {"status_str": "success"},
+        "parameters": {
+            "positive_prompt": "cinematic shrine video",
+            "frames": 89,
+            "images": [
+                {"path": "serverfactory/ltx23/start.png", "frame": 0, "strength": 1.0},
+                {"path": "serverfactory/ltx23/end.webp", "frame": 88, "strength": 0.75},
+            ],
+        },
+        "outputs": [],
+    }
+    opener = FakeOpener(FakeResponse(json.dumps(response_body).encode("utf-8")))
+
+    result = module.generate(
+        "cinematic shrine video",
+        output_dir,
+        base_url="http://server:8866",
+        token="secret",
+        frames=89,
+        images=[start_image, end_image],
+        image_frames=[0, 88],
+        image_strengths=[1.0, 0.75],
+        return_files=False,
+        opener=opener,
+    )
+
+    request = opener.requests[0]["request"]
+    body = request.data
+    assert result == response_body
+    assert request.full_url == "http://server:8866/v1/videos/generations"
+    assert request.headers["Authorization"] == "Bearer secret"
+    assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
+    assert b'name="model"' in body
+    assert b"ltx23-video" in body
+    assert b'name="positive_prompt"' in body
+    assert b"cinematic shrine video" in body
+    assert b'name="image_frames"' in body
+    assert b"0,88" in body
+    assert b'name="image_strengths"' in body
+    assert b"1.0,0.75" in body
+    assert b'name="images"; filename="start.png"' in body
+    assert b"fake-start-png" in body
+    assert b'name="images"; filename="end.webp"' in body
+    assert b"fake-end-webp" in body
+
+
 def test_ltx23_video_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> None:
     module = load_client_module()
     output_dir = tmp_path / "outputs"
@@ -179,9 +235,49 @@ def test_ltx23_video_client_cli_passes_arguments(monkeypatch, tmp_path: Path) ->
                 "seed": 12345,
                 "steps": 10,
                 "filename_prefix": "serverfactory/ltx23/test",
+                "images": None,
+                "image_frames": None,
+                "image_strengths": None,
                 "return_files": False,
                 "timeout": 33.0,
                 "request_timeout": 44.0,
             },
         }
     ]
+
+
+def test_ltx23_video_client_cli_passes_image_arguments(monkeypatch, tmp_path: Path) -> None:
+    module = load_client_module()
+    start_image = tmp_path / "start.png"
+    end_image = tmp_path / "end.webp"
+    output_dir = tmp_path / "outputs"
+    calls = []
+
+    def fake_generate(*args, **kwargs):
+        calls.append({"args": args, "kwargs": kwargs})
+        return {"prompt_id": "prompt-1", "status": {"status_str": "success"}, "outputs": []}
+
+    monkeypatch.setattr(module, "generate", fake_generate)
+
+    exit_code = module.main(
+        [
+            "--prompt",
+            "cinematic shrine video",
+            "--output-dir",
+            str(output_dir),
+            "--image",
+            str(start_image),
+            "--image",
+            str(end_image),
+            "--image-frames",
+            "0,88",
+            "--image-strengths",
+            "1.0,0.75",
+        ]
+    )
+
+    assert exit_code == 0
+    assert calls[0]["args"] == ("cinematic shrine video", output_dir)
+    assert calls[0]["kwargs"]["images"] == [start_image, end_image]
+    assert calls[0]["kwargs"]["image_frames"] == [0, 88]
+    assert calls[0]["kwargs"]["image_strengths"] == [1.0, 0.75]

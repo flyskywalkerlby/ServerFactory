@@ -124,6 +124,7 @@ class LTX23VideoConfig:
     seconds: int = 3
     steps: int = 8
     filename_prefix: str = "serverfactory/ltx23"
+    input_subdir: str = "serverfactory/ltx23"
 
 
 @dataclass(frozen=True)
@@ -342,6 +343,7 @@ def _apply_ltx23_video(config: LTX23VideoConfig, raw: dict[str, Any]) -> LTX23Vi
         seconds=int(raw.get("seconds", config.seconds)),
         steps=int(raw.get("steps", config.steps)),
         filename_prefix=str(raw.get("filename_prefix", config.filename_prefix)),
+        input_subdir=str(raw.get("input_subdir", config.input_subdir)),
     )
 
 

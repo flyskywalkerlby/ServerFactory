@@ -92,3 +92,4 @@ models:
     seconds: 3
     steps: 8
     filename_prefix: serverfactory/ltx23
+    input_subdir: serverfactory/ltx23

@@ -273,6 +273,7 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
     async def video_generations(
         model: Annotated[str, Form()],
         positive_prompt: Annotated[str, Form()],
+        images: Annotated[list[UploadFile] | None, File()] = None,
         negative_prompt: Annotated[str | None, Form()] = None,
         seconds: Annotated[int | None, Form()] = None,
         frames: Annotated[int | None, Form()] = None,
@@ -281,6 +282,8 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
         height: Annotated[int | None, Form()] = None,
         seed: Annotated[int | None, Form()] = None,
         steps: Annotated[int | None, Form()] = None,
+        image_frames: Annotated[str | None, Form()] = None,
+        image_strengths: Annotated[str | None, Form()] = None,
         filename_prefix: Annotated[str | None, Form()] = None,
         return_files: Annotated[bool, Form()] = True,
         timeout: Annotated[float | None, Form()] = None,
@@ -295,6 +298,7 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
             )
 
         try:
+            image_inputs = await _video_image_inputs(images, image_frames, image_strengths)
             payload = generate_video(
                 positive_prompt=positive_prompt,
                 negative_prompt=negative_prompt,
@@ -306,6 +310,7 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
                 seed=seed,
                 steps=steps,
                 filename_prefix=filename_prefix,
+                images=image_inputs,
                 return_files=return_files,
                 timeout=timeout,
             )
@@ -400,6 +405,56 @@ def _image_segments_payload(model: str, prompt: str, payload: dict[str, object])
         "count": payload["count"],
         "segments": segments,
     }
+
+
+async def _video_image_inputs(
+    images: list[UploadFile] | None,
+    image_frames: str | None,
+    image_strengths: str | None,
+) -> list[dict[str, object]]:
+    if not images:
+        if image_frames or image_strengths:
+            raise ValueError("image_frames and image_strengths require images uploads")
+        return []
+
+    frames = _optional_int_list(image_frames)
+    strengths = _optional_float_list(image_strengths)
+    if frames is not None and len(frames) != len(images):
+        raise ValueError("image_frames count must match images count")
+    if strengths is not None and len(strengths) != len(images):
+        raise ValueError("image_strengths count must match images count")
+
+    payload: list[dict[str, object]] = []
+    for index, image in enumerate(images):
+        row: dict[str, object] = {
+            "image_bytes": await image.read(),
+            "image_filename": image.filename,
+        }
+        if frames is not None:
+            row["frame"] = frames[index]
+        if strengths is not None:
+            row["strength"] = strengths[index]
+        payload.append(row)
+    return payload
+
+
+def _optional_int_list(value: str | None) -> list[int] | None:
+    if value is None or not value.strip():
+        return None
+    return [int(item) for item in _csv_items(value)]
+
+
+def _optional_float_list(value: str | None) -> list[float] | None:
+    if value is None or not value.strip():
+        return None
+    return [float(item) for item in _csv_items(value)]
+
+
+def _csv_items(value: str) -> list[str]:
+    items = [item.strip() for item in value.split(",") if item.strip()]
+    if not items:
+        raise ValueError("comma-separated list must not be empty")
+    return items
 
 
 def _write_upload_to_temp(data: bytes, suffix: str) -> Path:

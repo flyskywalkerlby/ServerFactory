@@ -841,6 +841,7 @@ def test_video_generations_endpoint_runs_ltx23_provider() -> None:
             "seed": 12345,
             "steps": 10,
             "filename_prefix": "serverfactory/ltx23/test",
+            "images": [],
             "return_files": True,
             "timeout": 33.0,
         }
@@ -873,6 +874,45 @@ def test_video_generations_endpoint_runs_ltx23_provider() -> None:
             }
         ],
     }
+
+
+def test_video_generations_endpoint_uploads_ltx23_images() -> None:
+    provider = FakeVideoProvider()
+    client = make_video_client(provider)
+
+    response = client.post(
+        "/v1/videos/generations",
+        data={
+            "model": "fake-video",
+            "positive_prompt": "cinematic shrine video",
+            "frames": "89",
+            "image_frames": "0,88",
+            "image_strengths": "1.0,0.75",
+            "return_files": "false",
+        },
+        files=[
+            ("images", ("start.png", b"fake-start-png", "image/png")),
+            ("images", ("end.webp", b"fake-end-webp", "image/webp")),
+        ],
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls[0]["images"] == [
+        {
+            "image_bytes": b"fake-start-png",
+            "image_filename": "start.png",
+            "frame": 0,
+            "strength": 1.0,
+        },
+        {
+            "image_bytes": b"fake-end-webp",
+            "image_filename": "end.webp",
+            "frame": 88,
+            "strength": 0.75,
+        },
+    ]
+    assert provider.calls[0]["return_files"] is False
 
 
 def test_unknown_model_returns_structured_404() -> None:
