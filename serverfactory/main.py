@@ -15,6 +15,7 @@ from serverfactory.providers.indextts2 import IndexTTS2Provider
 from serverfactory.providers.ltx23_video import LTX23VideoProvider
 from serverfactory.providers.sam3_image import Sam3ImageProvider
 from serverfactory.providers.voxcpm2 import VoxCPM2Provider
+from serverfactory.providers.zimage_i2i import ZImageI2IProvider
 from serverfactory.providers.zimage_t2i import ZImageT2IProvider
 from serverfactory.registry import ModelRegistry
 
@@ -36,6 +37,7 @@ def build_default_registry(settings: Settings) -> ModelRegistry:
     registry.register(LTX23VideoProvider(settings.models.ltx23_video))
     registry.register(Sam3ImageProvider(settings.models.sam3_image))
     registry.register(VoxCPM2Provider(settings.models.voxcpm2_tts))
+    registry.register(ZImageI2IProvider(settings.models.zimage_i2i))
     registry.register(ZImageT2IProvider(settings.models.zimage_t2i))
     return registry
 

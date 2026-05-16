@@ -43,6 +43,7 @@ cd /home/lby/GitHub/ServerFactory
 | `faster-whisper-large-v3` | `vllm16` 主进程 | 本地 ASR |
 | `sam3-image` | `vllm16` 主进程 | 本地图片分割 |
 | `zimage-t2i` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
+| `zimage-i2i` | `vllm16` 主进程调用 Windows ComfyUI API | 下游上传图片文件，ServerFactory 暂存到 ComfyUI input 目录，不传下游本机路径 |
 | `ltx23-video` | `vllm16` 主进程调用 Windows ComfyUI API | 固定访问 `http://127.0.0.1:8188`，下游不用直连 ComfyUI |
 | `comfyui-workflow` | `vllm16` 主进程调用 Windows ComfyUI API | 默认通过 PowerShell bridge 访问 `http://127.0.0.1:8188` |
 | `indextts2` | 服务端启动常驻 `indextts` worker | 依赖和主进程隔离，模型可保持加载，下游不用关心 |
@@ -126,6 +127,7 @@ clients/indextts2.py
 clients/sam3-image.py
 clients/comfyui-workflow.py
 clients/zimage-t2i.py
+clients/zimage-i2i.py
 clients/ltx23-video.py
 ```
 
@@ -185,6 +187,17 @@ python zimage-t2i.py \
   --output-dir zimage-outputs
 ```
 
+ZImage 图生图传本机图片文件和 prompt，返回 PNG。这里传的是文件内容，不是路径字符串，适合下游机器和服务端不在同一台机器的情况：
+
+```bash
+python zimage-i2i.py \
+  --base-url http://127.0.0.1:8866 \
+  --image input.png \
+  --prompt '保持原图构图，改成夜晚雨景，动漫风格' \
+  --denoise 0.45 \
+  --output-dir zimage-i2i-outputs
+```
+
 LTX2.3 传最终 prompt 和视频参数，返回 MP4：
 
 ```bash
@@ -234,6 +247,7 @@ python comfyui-workflow.py \
 | 语音转文字 | POST | `/v1/audio/transcriptions` | 上传音频文件，返回识别文本和分段 |
 | 图片分割 | POST | `/v1/images/segments` | 上传图片和文本 prompt，返回 box、score、mask |
 | 图片生成 | POST | `/v1/images/generations` | 传 prompt 和生成参数，返回生成图片 |
+| 图片编辑/图生图 | POST | `/v1/images/edits` | 上传原图文件和 prompt，返回编辑后的图片 |
 | 视频生成 | POST | `/v1/videos/generations` | 传 prompt 和视频参数，返回生成视频 |
 | ComfyUI workflow | POST | `/v1/comfyui/workflows` | 上传 ComfyUI API workflow JSON，返回生成结果 |
 
@@ -307,6 +321,13 @@ GET /v1/models
       "object": "model",
       "modality": "tts",
       "backend": "voxcpm",
+      "loaded": false
+    },
+    {
+      "id": "zimage-i2i",
+      "object": "model",
+      "modality": "image-edit",
+      "backend": "comfyui-zimage-i2i",
       "loaded": false
     },
     {
@@ -580,7 +601,135 @@ curl -X POST http://127.0.0.1:8866/v1/images/generations \
 
 直接使用 client 时，`content_base64` 会自动保存成 PNG，完整响应会保存到 `run_manifest.json`。
 
-## 12. 视频生成 LTX2.3
+## 12. 图片编辑 / 图生图 ZImage
+
+### 基本信息
+
+| 项 | 值 |
+|---|---|
+| 方法 | POST |
+| 路径 | `/v1/images/edits` |
+| Content-Type | `multipart/form-data` |
+| 返回类型 | `application/json` |
+| 当前模型 | `zimage-i2i` |
+
+### 传图方式
+
+下游必须上传图片文件内容，不要把本机路径字符串传给服务端。
+
+正确方式：
+
+```bash
+-F image=@input.png
+```
+
+错误方式：
+
+```bash
+-F image_path=/home/user/input.png
+```
+
+原因是下游机器的路径通常不是服务端路径。ServerFactory 收到图片 bytes 后，会把它暂存到服务端 ComfyUI input 目录：
+
+```text
+/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input/serverfactory/zimage-i2i/<uuid>.png
+```
+
+workflow 内部 `LoadImage.image` 使用 ComfyUI 可读的相对路径：
+
+```text
+serverfactory/zimage-i2i/<uuid>.png
+```
+
+任务成功结束后，ServerFactory 会清理这张暂存输入图。任务超时或异常时可能保留，方便排查。
+
+### 参数
+
+| 参数 | 必填 | 类型 | 默认值 | 说明 |
+|---|---:|---|---|---|
+| `model` | 是 | string | 无 | 固定传 `zimage-i2i` |
+| `image` | 是 | file | 无 | 上传的原图文件，使用 multipart 文件字段 |
+| `prompt` | 是 | string | 无 | 图生图编辑指令 |
+| `negative_prompt` | 否 | string | `""` | 负向 prompt |
+| `seed` | 否 | integer | 随机 | 生成 seed |
+| `steps` | 否 | integer | `8` | 采样步数 |
+| `cfg` | 否 | number | `1.0` | CFG 值 |
+| `denoise` | 否 | number | `0.45` | 图生图改动强度；越高越容易偏离原图 |
+| `filename_prefix` | 否 | string | `serverfactory/zimage-i2i` | ComfyUI 输出文件前缀 |
+| `return_files` | 否 | boolean | `true` | 是否把图片 base64 放进响应 |
+| `timeout` | 否 | number | 服务端配置 | 单次任务等待超时秒数 |
+
+### Client 示例
+
+```bash
+python zimage-i2i.py \
+  --base-url http://127.0.0.1:8866 \
+  --image input.png \
+  --prompt '保持原图构图，改成夜晚雨景，动漫风格' \
+  --denoise 0.45 \
+  --seed 20260516 \
+  --output-dir zimage-i2i-outputs
+```
+
+只想看任务元数据、不把 PNG 放进 HTTP 响应：
+
+```bash
+python zimage-i2i.py \
+  --base-url http://127.0.0.1:8866 \
+  --image input.png \
+  --prompt '保持原图构图，改成夜晚雨景，动漫风格' \
+  --output-dir zimage-i2i-outputs \
+  --no-return-files
+```
+
+### curl 示例
+
+```bash
+curl -X POST http://127.0.0.1:8866/v1/images/edits \
+  -H 'Authorization: Bearer serverfactory-token' \
+  -F model=zimage-i2i \
+  -F image=@input.png \
+  -F prompt='保持原图构图，改成夜晚雨景，动漫风格' \
+  -F denoise=0.45 \
+  -F seed=20260516
+```
+
+### 成功返回示例
+
+```json
+{
+  "model": "zimage-i2i",
+  "prompt_id": "prompt-1",
+  "status": {
+    "status_str": "success"
+  },
+  "parameters": {
+    "prompt": "...",
+    "negative_prompt": "",
+    "seed": 20260516,
+    "steps": 8,
+    "cfg": 1.0,
+    "denoise": 0.45,
+    "filename_prefix": "serverfactory/zimage-i2i",
+    "staged_input": "serverfactory/zimage-i2i/<uuid>.png"
+  },
+  "outputs": [
+    {
+      "node_id": "22",
+      "kind": "images",
+      "filename": "zimage_i2i_00001_.png",
+      "subfolder": "serverfactory\\zimage-i2i",
+      "type": "output",
+      "size_bytes": 123456,
+      "content_base64": "..."
+    }
+  ]
+}
+```
+
+直接使用 client 时，`content_base64` 会自动保存成 PNG，完整响应会保存到 `run_manifest.json`。
+
+## 13. 视频生成 LTX2.3
 
 ### 基本信息
 
@@ -686,7 +835,7 @@ curl -X POST http://127.0.0.1:8866/v1/videos/generations \
 
 直接使用 client 时，`content_base64` 会自动保存成 MP4，完整响应会保存到 `run_manifest.json`。
 
-## 13. ComfyUI Workflow
+## 14. ComfyUI Workflow
 
 ### 基本信息
 
@@ -772,7 +921,7 @@ curl -X POST http://127.0.0.1:8866/v1/comfyui/workflows \
 
 直接使用 client 时，`content_base64` 会自动保存成输出文件，完整响应会保存到 `run_manifest.json`。
 
-## 14. 语音转文字 ASR
+## 15. 语音转文字 ASR
 
 ### 基本信息
 
@@ -859,7 +1008,7 @@ curl -X POST http://127.0.0.1:8866/v1/audio/transcriptions \
 | `end` | number | 结束时间，单位秒 |
 | `text` | string | 该分段文本 |
 
-## 15. 模型健康检查
+## 16. 模型健康检查
 
 请求：
 
@@ -868,6 +1017,7 @@ GET /v1/models/voxcpm2-tts/health
 GET /v1/models/indextts2/health
 GET /v1/models/sam3-image/health
 GET /v1/models/zimage-t2i/health
+GET /v1/models/zimage-i2i/health
 GET /v1/models/ltx23-video/health
 GET /v1/models/comfyui-workflow/health
 GET /v1/models/faster-whisper-large-v3/health
@@ -894,7 +1044,7 @@ GET /v1/models/faster-whisper-large-v3/health
 | `path_exists` | 服务端模型路径是否存在 |
 | `loaded` | 模型是否已经加载 |
 
-## 16. 模型加载和卸载
+## 17. 模型加载和卸载
 
 ### 加载单个模型
 
@@ -930,6 +1080,7 @@ curl -X POST http://127.0.0.1:8866/v1/models/voxcpm2-tts/load \
 | `sam3-image` | `model` | 在 ServerFactory 进程里加载 SAM3 processor/model，后续分割复用 |
 | `indextts2` | `worker` | 启动常驻 worker，并在 `indextts` conda 环境里加载模型 |
 | `zimage-t2i` | `comfyui_backend` | 验证 ZImage workflow，启动或检查固定 ComfyUI 后端；ZImage 权重由 ComfyUI 在生图 workflow 执行时加载 |
+| `zimage-i2i` | `comfyui_backend` | 验证 ZImage i2i workflow，启动或检查固定 ComfyUI 后端；ZImage 权重由 ComfyUI 在图生图 workflow 执行时加载 |
 | `ltx23-video` | `comfyui_backend` | 验证 LTX2.3 workflow，启动或检查固定 ComfyUI 后端；权重由 ComfyUI 在视频 workflow 执行时加载 |
 | `comfyui-workflow` | `comfyui_backend` | 启动或检查固定 ComfyUI 后端；具体权重由上传的 workflow 决定 |
 
@@ -1019,13 +1170,14 @@ ComfyUI-backed 模型会调用固定 ComfyUI `8188` 的 `/free`：
 
 ```text
 zimage-t2i
+zimage-i2i
 ltx23-video
 comfyui-workflow
 ```
 
 因为当前只有一个固定 ComfyUI server，卸载任意 ComfyUI-backed 模型都会释放整个 ComfyUI 模型缓存。这是预期行为，避免多个 ComfyUI 模型同时占显存。
 
-## 17. 错误返回格式
+## 18. 错误返回格式
 
 错误统一返回 JSON：
 
@@ -1052,7 +1204,7 @@ comfyui-workflow
 | 504 | `video_generation_timeout` | 视频生成超时 |
 | 500 | internal error | 推理过程出现未预期错误 |
 
-## 18. 调用建议
+## 19. 调用建议
 
 - 第一次调用某个模型会加载模型，耗时明显更长；后续同模型请求会复用已加载模型。
 - TTS 返回的是音频二进制，不是 JSON。
@@ -1060,7 +1212,7 @@ comfyui-workflow
 - ZImage 返回的是 JSON，图片在 `content_base64` 字段里；直接用 client 会自动写成 PNG 文件。
 - LTX2.3 返回的是 JSON，视频在 `content_base64` 字段里；直接用 client 会自动写成 MP4 文件。
 - ComfyUI workflow 可能耗时很长；下游 `--request-timeout` 应设置到覆盖完整生成时长。
-- 显存紧张时，生成结束后可以调用 `/v1/models/zimage-t2i/unload`、`/v1/models/ltx23-video/unload` 或 `/v1/models/unload`。
+- 显存紧张时，生成结束后可以调用 `/v1/models/zimage-t2i/unload`、`/v1/models/zimage-i2i/unload`、`/v1/models/ltx23-video/unload` 或 `/v1/models/unload`。
 - ASR 上传文件建议优先使用 WAV；其他格式是否可用取决于服务端音频解码环境。
 - 长文本 TTS 和长音频 ASR 都可能耗时较长，下游请求超时时间建议设置到数分钟级。
 - 当前每个模型 provider 内部串行执行请求，适合先保证稳定性；高并发场景后续再加队列或 worker。

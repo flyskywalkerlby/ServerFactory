@@ -21,6 +21,7 @@ ENDPOINTS = [
     {"method": "POST", "path": "/v1/audio/transcriptions", "auth_required": True, "description": "Speech-to-text transcription."},
     {"method": "POST", "path": "/v1/images/segments", "auth_required": True, "description": "Text-prompted image segmentation."},
     {"method": "POST", "path": "/v1/images/generations", "auth_required": True, "description": "Image generation."},
+    {"method": "POST", "path": "/v1/images/edits", "auth_required": True, "description": "Image-to-image editing with multipart image upload."},
     {"method": "POST", "path": "/v1/videos/generations", "auth_required": True, "description": "Video generation."},
     {"method": "POST", "path": "/v1/comfyui/workflows", "auth_required": True, "description": "Run a ComfyUI API workflow JSON."},
 ]
@@ -76,6 +77,23 @@ USAGE_BY_MODALITY = {
             "cfg",
             "denoise",
             "batch_size",
+            "filename_prefix",
+            "return_files",
+            "timeout",
+        ],
+        "returns": "JSON image metadata and optional content_base64 files",
+    },
+    "image-edit": {
+        "endpoint": "/v1/images/edits",
+        "method": "POST",
+        "content_type": "multipart/form-data",
+        "required_parameters": ["model", "image", "prompt"],
+        "optional_parameters": [
+            "negative_prompt",
+            "seed",
+            "steps",
+            "cfg",
+            "denoise",
             "filename_prefix",
             "return_files",
             "timeout",
@@ -145,6 +163,14 @@ CLIENTS = {
         "command": (
             "python clients/zimage-t2i.py --base-url {base_url} "
             "--prompt 'quiet mountain shrine at dusk' --output-dir zimage-outputs"
+        ),
+    },
+    "zimage-i2i": {
+        "path": "clients/zimage-i2i.py",
+        "command": (
+            "python clients/zimage-i2i.py --base-url {base_url} "
+            "--image input.png --prompt 'keep composition, make it rainy at night' "
+            "--denoise 0.45 --output-dir zimage-i2i-outputs"
         ),
     },
     "ltx23-video": {
@@ -346,6 +372,11 @@ def _curl_example(model_id: str, usage: dict[str, Any]) -> str:
         return (
             f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
             f"-H 'Content-Type: application/json' -d '{{\"model\":\"{model_id}\"}}'"
+        )
+    if endpoint == "/v1/images/edits":
+        return (
+            f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
+            f"-F model={model_id} -F image=@input.png -F prompt='edit instruction'"
         )
     return (
         f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "

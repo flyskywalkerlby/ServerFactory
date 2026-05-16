@@ -191,6 +191,51 @@ class FakeImageGenerationProvider(ProviderBase):
         }
 
 
+class FakeImageEditProvider(ProviderBase):
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(
+            id="fake-image-edit",
+            modality="image-edit",
+            backend="fake",
+            loaded=True,
+        )
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def edit_image(self, **kwargs: object) -> dict[str, object]:
+        self.calls.append(kwargs)
+        return {
+            "prompt_id": "prompt-1",
+            "status": {"status_str": "success"},
+            "parameters": {
+                "prompt": kwargs["prompt"],
+                "negative_prompt": kwargs["negative_prompt"],
+                "seed": kwargs["seed"],
+                "steps": kwargs["steps"],
+                "cfg": kwargs["cfg"],
+                "denoise": kwargs["denoise"],
+                "filename_prefix": kwargs["filename_prefix"],
+                "staged_input": "serverfactory/zimage-i2i/uploaded.png",
+            },
+            "outputs": [
+                {
+                    "node_id": "22",
+                    "kind": "images",
+                    "filename": "zimage_i2i_00001_.png",
+                    "subfolder": "",
+                    "type": "output",
+                    "size_bytes": 19,
+                    "content_base64": "ZmFrZS16aW1hZ2UtaTJp",
+                }
+            ],
+        }
+
+
 class FakeVideoProvider(ProviderBase):
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
@@ -269,6 +314,12 @@ def make_image_generation_client(provider: FakeImageGenerationProvider) -> TestC
     return TestClient(create_app(Settings(), registry))
 
 
+def make_image_edit_client(provider: FakeImageEditProvider) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(provider)
+    return TestClient(create_app(Settings(), registry))
+
+
 def make_video_client(provider: FakeVideoProvider) -> TestClient:
     registry = ModelRegistry()
     registry.register(provider)
@@ -282,6 +333,7 @@ def make_help_client() -> TestClient:
     registry.register(FakeVisionProvider())
     registry.register(FakeWorkflowProvider())
     registry.register(FakeImageGenerationProvider())
+    registry.register(FakeImageEditProvider())
     registry.register(FakeVideoProvider())
     return TestClient(create_app(Settings(), registry))
 
@@ -333,6 +385,8 @@ def test_help_page_returns_human_readable_usage_without_auth() -> None:
     assert "/v1/videos/generations" in response.text
     assert "fake-image-generation" in response.text
     assert "/v1/images/generations" in response.text
+    assert "fake-image-edit" in response.text
+    assert "/v1/images/edits" in response.text
 
 
 def test_json_help_requires_auth_and_returns_model_usage() -> None:
@@ -374,6 +428,14 @@ def test_json_help_requires_auth_and_returns_model_usage() -> None:
     )
     assert any(endpoint["path"] == "/v1/models/{model}/load" for endpoint in payload["endpoints"])
     assert any(endpoint["path"] == "/v1/models/{model}/unload" for endpoint in payload["endpoints"])
+    assert model_by_id["fake-image-edit"]["usage"]["endpoint"] == "/v1/images/edits"
+    assert model_by_id["fake-image-edit"]["usage"]["content_type"] == "multipart/form-data"
+    assert model_by_id["fake-image-edit"]["usage"]["required_parameters"] == [
+        "model",
+        "image",
+        "prompt",
+    ]
+    assert any(endpoint["path"] == "/v1/images/edits" for endpoint in payload["endpoints"])
 
 
 def test_speech_endpoint_returns_wav_bytes() -> None:
@@ -671,6 +733,72 @@ def test_image_generations_endpoint_runs_zimage_provider() -> None:
                 "type": "output",
                 "size_bytes": 15,
                 "content_base64": "ZmFrZS16aW1hZ2UtcG5n",
+            }
+        ],
+    }
+
+
+def test_image_edits_endpoint_uploads_image_and_runs_provider() -> None:
+    provider = FakeImageEditProvider()
+    client = make_image_edit_client(provider)
+
+    response = client.post(
+        "/v1/images/edits",
+        data={
+            "model": "fake-image-edit",
+            "prompt": "keep composition, make it rainy at night",
+            "negative_prompt": "low quality",
+            "seed": "12345",
+            "steps": "12",
+            "cfg": "1.5",
+            "denoise": "0.55",
+            "filename_prefix": "serverfactory/zimage-i2i/test",
+            "return_files": "true",
+            "timeout": "33",
+        },
+        files={"image": ("input.png", b"fake-source-png", "image/png")},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls == [
+        {
+            "image_bytes": b"fake-source-png",
+            "image_filename": "input.png",
+            "prompt": "keep composition, make it rainy at night",
+            "negative_prompt": "low quality",
+            "seed": 12345,
+            "steps": 12,
+            "cfg": 1.5,
+            "denoise": 0.55,
+            "filename_prefix": "serverfactory/zimage-i2i/test",
+            "return_files": True,
+            "timeout": 33.0,
+        }
+    ]
+    assert response.json() == {
+        "model": "fake-image-edit",
+        "prompt_id": "prompt-1",
+        "status": {"status_str": "success"},
+        "parameters": {
+            "prompt": "keep composition, make it rainy at night",
+            "negative_prompt": "low quality",
+            "seed": 12345,
+            "steps": 12,
+            "cfg": 1.5,
+            "denoise": 0.55,
+            "filename_prefix": "serverfactory/zimage-i2i/test",
+            "staged_input": "serverfactory/zimage-i2i/uploaded.png",
+        },
+        "outputs": [
+            {
+                "node_id": "22",
+                "kind": "images",
+                "filename": "zimage_i2i_00001_.png",
+                "subfolder": "",
+                "type": "output",
+                "size_bytes": 19,
+                "content_base64": "ZmFrZS16aW1hZ2UtaTJp",
             }
         ],
     }

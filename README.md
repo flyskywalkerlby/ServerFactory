@@ -7,6 +7,7 @@ ServerFactory is a local model API gateway. The first target is audio:
 - faster-whisper large-v3 ASR from `/mnt/d/Models/ASR/faster-whisper-large-v3`
 - SAM3 image segmentation from `/mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt`
 - ZImage text-to-image through the existing Windows ComfyUI server
+- ZImage image-to-image editing through the existing Windows ComfyUI server
 - LTX2.3 video generation through the existing Windows ComfyUI server
 - ComfyUI API workflows through the existing Windows ComfyUI server
 
@@ -62,6 +63,7 @@ Copyable downstream clients:
 - [clients/sam3-image.py](clients/sam3-image.py)
 - [clients/comfyui-workflow.py](clients/comfyui-workflow.py)
 - [clients/zimage-t2i.py](clients/zimage-t2i.py)
+- [clients/zimage-i2i.py](clients/zimage-i2i.py)
 - [clients/ltx23-video.py](clients/ltx23-video.py)
 
 SSH tunnel from another machine:
@@ -91,7 +93,7 @@ curl -X POST \
   http://127.0.0.1:8866/v1/models/voxcpm2-tts/load
 ```
 
-`voxcpm2-tts`, `faster-whisper-large-v3`, `sam3-image`, and `indextts2` preload local weights or workers. `zimage-t2i`, `ltx23-video`, and `comfyui-workflow` start or check the fixed ComfyUI backend; ComfyUI loads the actual model weights when the workflow runs.
+`voxcpm2-tts`, `faster-whisper-large-v3`, `sam3-image`, and `indextts2` preload local weights or workers. `zimage-t2i`, `zimage-i2i`, `ltx23-video`, and `comfyui-workflow` start or check the fixed ComfyUI backend; ComfyUI loads the actual model weights when the workflow runs.
 
 Unload a model:
 
@@ -141,6 +143,20 @@ python clients/zimage-t2i.py \
   --seed 20260515 \
   --output-dir zimage-outputs
 ```
+
+ZImage image-to-image:
+
+```bash
+python clients/zimage-i2i.py \
+  --base-url http://127.0.0.1:8866 \
+  --image input.png \
+  --prompt 'Keep the original composition, change the scene to a rainy night anime look.' \
+  --denoise 0.45 \
+  --seed 20260516 \
+  --output-dir zimage-i2i-outputs
+```
+
+The `zimage-i2i` client uploads the image bytes with `multipart/form-data`; it does not send local file paths to the server.
 
 LTX2.3 video generation:
 

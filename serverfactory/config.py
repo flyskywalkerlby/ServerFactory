@@ -87,6 +87,25 @@ class ZImageT2IConfig:
 
 
 @dataclass(frozen=True)
+class ZImageI2IConfig:
+    base_workflow: Path = Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/zimage/workflows/zimage_t2i_no_lora_api.json"
+    )
+    server: str = "http://127.0.0.1:8188"
+    windows_bridge: bool = True
+    scripts_root: Path = Path("/home/lby/GitHub/NovelToAnime/server/comfyui/scripts")
+    input_root: Path = Path("/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input")
+    timeout: float = 7200.0
+    poll_interval: float = 1.0
+    negative_prompt: str = ""
+    steps: int = 8
+    cfg: float = 1.0
+    denoise: float = 0.45
+    filename_prefix: str = "serverfactory/zimage-i2i"
+    input_subdir: str = "serverfactory/zimage-i2i"
+
+
+@dataclass(frozen=True)
 class LTX23VideoConfig:
     base_workflow: Path = Path(
         "/home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3/workflows/ltx23_aio_low_vram_api.json"
@@ -115,6 +134,7 @@ class ModelsConfig:
     sam3_image: Sam3ImageConfig = field(default_factory=Sam3ImageConfig)
     comfyui_workflow: ComfyUIWorkflowConfig = field(default_factory=ComfyUIWorkflowConfig)
     zimage_t2i: ZImageT2IConfig = field(default_factory=ZImageT2IConfig)
+    zimage_i2i: ZImageI2IConfig = field(default_factory=ZImageI2IConfig)
     ltx23_video: LTX23VideoConfig = field(default_factory=LTX23VideoConfig)
 
 
@@ -176,6 +196,10 @@ def _apply_settings(settings: Settings, raw: dict[str, Any]) -> Settings:
             zimage_t2i=_apply_zimage_t2i(
                 settings.models.zimage_t2i,
                 _mapping(models_raw.get("zimage_t2i") or {}, "models.zimage_t2i"),
+            ),
+            zimage_i2i=_apply_zimage_i2i(
+                settings.models.zimage_i2i,
+                _mapping(models_raw.get("zimage_i2i") or {}, "models.zimage_i2i"),
             ),
             ltx23_video=_apply_ltx23_video(
                 settings.models.ltx23_video,
@@ -278,6 +302,25 @@ def _apply_zimage_t2i(config: ZImageT2IConfig, raw: dict[str, Any]) -> ZImageT2I
         denoise=float(raw.get("denoise", config.denoise)),
         batch_size=int(raw.get("batch_size", config.batch_size)),
         filename_prefix=str(raw.get("filename_prefix", config.filename_prefix)),
+    )
+
+
+def _apply_zimage_i2i(config: ZImageI2IConfig, raw: dict[str, Any]) -> ZImageI2IConfig:
+    return replace(
+        config,
+        base_workflow=Path(raw.get("base_workflow", config.base_workflow)),
+        server=str(raw.get("server", config.server)),
+        windows_bridge=bool(raw.get("windows_bridge", config.windows_bridge)),
+        scripts_root=Path(raw.get("scripts_root", config.scripts_root)),
+        input_root=Path(raw.get("input_root", config.input_root)),
+        timeout=float(raw.get("timeout", config.timeout)),
+        poll_interval=float(raw.get("poll_interval", config.poll_interval)),
+        negative_prompt=str(raw.get("negative_prompt", config.negative_prompt)),
+        steps=int(raw.get("steps", config.steps)),
+        cfg=float(raw.get("cfg", config.cfg)),
+        denoise=float(raw.get("denoise", config.denoise)),
+        filename_prefix=str(raw.get("filename_prefix", config.filename_prefix)),
+        input_subdir=str(raw.get("input_subdir", config.input_subdir)),
     )
 
 

@@ -225,6 +225,50 @@ def create_app(settings: Settings, registry: ModelRegistry) -> FastAPI:
         )
         return JSONResponse({"model": model, **payload})
 
+    @app.post("/v1/images/edits", dependencies=[Depends(require_auth)])
+    async def image_edits(
+        image: Annotated[UploadFile, File()],
+        model: Annotated[str, Form()],
+        prompt: Annotated[str, Form()],
+        negative_prompt: Annotated[str | None, Form()] = None,
+        seed: Annotated[int | None, Form()] = None,
+        steps: Annotated[int | None, Form()] = None,
+        cfg: Annotated[float | None, Form()] = None,
+        denoise: Annotated[float | None, Form()] = None,
+        filename_prefix: Annotated[str | None, Form()] = None,
+        return_files: Annotated[bool, Form()] = True,
+        timeout: Annotated[float | None, Form()] = None,
+    ) -> JSONResponse:
+        provider = _provider_for(registry, model, "image-edit")
+        edit_image = getattr(provider, "edit_image", None)
+        if edit_image is None:
+            raise APIError(
+                400,
+                "unsupported_model",
+                f"Model '{model}' does not support image editing.",
+            )
+
+        try:
+            payload = edit_image(
+                image_bytes=await image.read(),
+                image_filename=image.filename,
+                prompt=prompt,
+                negative_prompt=negative_prompt,
+                seed=seed,
+                steps=steps,
+                cfg=cfg,
+                denoise=denoise,
+                filename_prefix=filename_prefix,
+                return_files=return_files,
+                timeout=timeout,
+            )
+        except ValueError as exc:
+            raise APIError(400, "invalid_image_edit_request", str(exc)) from exc
+        except TimeoutError as exc:
+            raise APIError(504, "image_edit_timeout", str(exc)) from exc
+
+        return JSONResponse({"model": model, **payload})
+
     @app.post("/v1/videos/generations", dependencies=[Depends(require_auth)])
     async def video_generations(
         model: Annotated[str, Form()],

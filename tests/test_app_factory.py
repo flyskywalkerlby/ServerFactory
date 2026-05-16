@@ -14,6 +14,7 @@ def test_build_default_registry_registers_local_audio_models() -> None:
         "ltx23-video",
         "sam3-image",
         "voxcpm2-tts",
+        "zimage-i2i",
         "zimage-t2i",
     ]
     assert all(model.loaded is False for model in registry.list_models())

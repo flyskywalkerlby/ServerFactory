@@ -69,6 +69,25 @@ def test_default_config_targets_known_local_audio_models() -> None:
     assert settings.models.zimage_t2i.denoise == 1.0
     assert settings.models.zimage_t2i.batch_size == 1
     assert settings.models.zimage_t2i.filename_prefix == "serverfactory/zimage"
+    assert settings.models.zimage_i2i.base_workflow == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/zimage/workflows/zimage_t2i_no_lora_api.json"
+    )
+    assert settings.models.zimage_i2i.server == "http://127.0.0.1:8188"
+    assert settings.models.zimage_i2i.windows_bridge is True
+    assert settings.models.zimage_i2i.scripts_root == Path(
+        "/home/lby/GitHub/NovelToAnime/server/comfyui/scripts"
+    )
+    assert settings.models.zimage_i2i.input_root == Path(
+        "/mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input"
+    )
+    assert settings.models.zimage_i2i.timeout == 7200.0
+    assert settings.models.zimage_i2i.poll_interval == 1.0
+    assert settings.models.zimage_i2i.negative_prompt == ""
+    assert settings.models.zimage_i2i.steps == 8
+    assert settings.models.zimage_i2i.cfg == 1.0
+    assert settings.models.zimage_i2i.denoise == 0.45
+    assert settings.models.zimage_i2i.filename_prefix == "serverfactory/zimage-i2i"
+    assert settings.models.zimage_i2i.input_subdir == "serverfactory/zimage-i2i"
     assert settings.models.ltx23_video.base_workflow == Path(
         "/home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3/workflows/ltx23_aio_low_vram_api.json"
     )
@@ -155,6 +174,20 @@ models:
     denoise: 0.9
     batch_size: 2
     filename_prefix: custom/zimage
+  zimage_i2i:
+    base_workflow: /workflows/zimage-i2i.json
+    server: http://comfy-i2i:8188
+    windows_bridge: false
+    scripts_root: /scripts/comfyui-i2i
+    input_root: /comfy/input-i2i
+    timeout: 66
+    poll_interval: 0.6
+    negative_prompt: i2i low quality
+    steps: 9
+    cfg: 1.1
+    denoise: 0.55
+    filename_prefix: custom/zimage-i2i
+    input_subdir: custom/uploaded-i2i
   ltx23_video:
     base_workflow: /workflows/ltx23.json
     vendor_root: /vendor/ltx23
@@ -227,6 +260,19 @@ models:
     assert settings.models.zimage_t2i.denoise == 0.9
     assert settings.models.zimage_t2i.batch_size == 2
     assert settings.models.zimage_t2i.filename_prefix == "custom/zimage"
+    assert settings.models.zimage_i2i.base_workflow == Path("/workflows/zimage-i2i.json")
+    assert settings.models.zimage_i2i.server == "http://comfy-i2i:8188"
+    assert settings.models.zimage_i2i.windows_bridge is False
+    assert settings.models.zimage_i2i.scripts_root == Path("/scripts/comfyui-i2i")
+    assert settings.models.zimage_i2i.input_root == Path("/comfy/input-i2i")
+    assert settings.models.zimage_i2i.timeout == 66.0
+    assert settings.models.zimage_i2i.poll_interval == 0.6
+    assert settings.models.zimage_i2i.negative_prompt == "i2i low quality"
+    assert settings.models.zimage_i2i.steps == 9
+    assert settings.models.zimage_i2i.cfg == 1.1
+    assert settings.models.zimage_i2i.denoise == 0.55
+    assert settings.models.zimage_i2i.filename_prefix == "custom/zimage-i2i"
+    assert settings.models.zimage_i2i.input_subdir == "custom/uploaded-i2i"
     assert settings.models.ltx23_video.base_workflow == Path("/workflows/ltx23.json")
     assert settings.models.ltx23_video.vendor_root == Path("/vendor/ltx23")
     assert settings.models.ltx23_video.server == "http://comfy:8188"

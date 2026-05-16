@@ -9,6 +9,7 @@ from serverfactory.config import (
     LTX23VideoConfig,
     Sam3ImageConfig,
     VoxCPM2Config,
+    ZImageI2IConfig,
     ZImageT2IConfig,
 )
 from serverfactory.providers.comfyui_workflow import ComfyUIWorkflowProvider
@@ -17,6 +18,7 @@ from serverfactory.providers.indextts2 import IndexTTS2Provider
 from serverfactory.providers.ltx23_video import LTX23VideoProvider
 from serverfactory.providers.sam3_image import Sam3ImageProvider
 from serverfactory.providers.voxcpm2 import VoxCPM2Provider
+from serverfactory.providers.zimage_i2i import ZImageI2IProvider
 from serverfactory.providers.zimage_t2i import ZImageT2IProvider
 
 
@@ -171,6 +173,26 @@ def test_zimage_t2i_unload_calls_shared_comfyui_free(tmp_path: Path) -> None:
     fake_client = FakeComfyClient()
     provider = ZImageT2IProvider(
         ZImageT2IConfig(base_workflow=tmp_path / "zimage.json"),
+        client_factory=lambda cfg: fake_client,
+    )
+    provider._client = fake_client
+
+    result = provider.unload()
+
+    assert fake_client.free_calls == 1
+    assert result == {
+        "ok": True,
+        "backend": "comfyui",
+        "action": "free_memory",
+        "loaded_before": True,
+        "loaded_after": False,
+    }
+
+
+def test_zimage_i2i_unload_calls_shared_comfyui_free(tmp_path: Path) -> None:
+    fake_client = FakeComfyClient()
+    provider = ZImageI2IProvider(
+        ZImageI2IConfig(base_workflow=tmp_path / "zimage.json"),
         client_factory=lambda cfg: fake_client,
     )
     provider._client = fake_client
