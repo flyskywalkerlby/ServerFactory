@@ -4,18 +4,35 @@
 
 ## 1. 运行环境
 
-服务端启动环境使用 `vllm16`：
+服务端启动环境使用 `vllm16`。服务端机器上直接用项目脚本启动，不需要传参数：
 
 ```bash
-conda activate vllm16
 cd /home/lby/GitHub/ServerFactory
-uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866
+./scripts/start_server.sh
 ```
 
-也可以不激活 shell，直接用：
+脚本内部固定使用：
+
+| 项 | 值 |
+|---|---|
+| Python 环境 | `/home/lby/miniforge3/envs/vllm16/bin/python` |
+| 监听地址 | `0.0.0.0:8866` |
+| 默认 token | `serverfactory-token` |
+| 日志路径 | `/home/lby/GitHub/ServerFactory/logs/YYYY-MM-DD.log` |
+
+服务端管理脚本：
 
 ```bash
-conda run -n vllm16 python -m serverfactory.main
+./scripts/status_server.sh
+./scripts/tail_server_log.sh
+./scripts/restart_server.sh
+./scripts/stop_server.sh
+```
+
+查看当天日志：
+
+```bash
+./scripts/tail_server_log.sh
 ```
 
 当前模型运行环境：

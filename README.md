@@ -23,22 +23,28 @@ python -m pytest -v
 
 ## Run
 
-Default local-only binding:
+Start the API server with the fixed project script:
 
 ```bash
-uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866
+cd /home/lby/GitHub/ServerFactory
+./scripts/start_server.sh
 ```
 
-Custom config:
+The script uses `/home/lby/miniforge3/envs/vllm16/bin/python`, binds `0.0.0.0:8866`, and writes logs to `logs/YYYY-MM-DD.log`.
+
+Service management commands do not require arguments:
 
 ```bash
-SERVERFACTORY_CONFIG=config.example.yaml python -m serverfactory.main
+./scripts/status_server.sh
+./scripts/tail_server_log.sh
+./scripts/restart_server.sh
+./scripts/stop_server.sh
 ```
 
 Token auth uses the built-in default token `serverfactory-token`:
 
 ```bash
-uvicorn serverfactory.main:app --host 127.0.0.1 --port 8866
+./scripts/start_server.sh
 curl -H 'Authorization: Bearer serverfactory-token' http://127.0.0.1:8866/v1/models
 ```
 
