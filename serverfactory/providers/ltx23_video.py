@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import importlib.util
 import json
 import random
@@ -179,6 +180,7 @@ class LTX23VideoProvider(ProviderBase):
                 "images": staged_images,
             }
             workflow = self._build_workflow(_load_workflow(self._config.base_workflow), segment)
+            _reapply_keyframes_after_latent_upsample(workflow)
             client = self._ready_client()
             prompt_id = client.queue_prompt(workflow)
             history_item = client.wait(
@@ -356,3 +358,42 @@ def _default_image_frames(image_count: int, frame_count: int) -> list[int]:
 
 def _seed() -> int:
     return random.SystemRandom().randint(0, 2**63 - 1)
+
+
+def _reapply_keyframes_after_latent_upsample(workflow: dict[str, Any]) -> None:
+    first_stage = _ltx_inplace_inputs(workflow, "165")
+    upsample_stage = _ltx_inplace_inputs(workflow, "166")
+    if first_stage is None or upsample_stage is None:
+        return
+
+    try:
+        image_count = int(first_stage.get("num_images", "0"))
+    except (TypeError, ValueError):
+        return
+    if image_count < 2:
+        return
+
+    for key in list(upsample_stage):
+        if key.startswith(
+            ("num_images.image_", "num_images.index_", "num_images.strength_")
+        ):
+            upsample_stage.pop(key, None)
+
+    upsample_stage["num_images"] = str(image_count)
+    for key, value in first_stage.items():
+        if key.startswith(
+            ("num_images.image_", "num_images.index_", "num_images.strength_")
+        ):
+            upsample_stage[key] = copy.deepcopy(value)
+
+
+def _ltx_inplace_inputs(workflow: dict[str, Any], node_id: str) -> dict[str, Any] | None:
+    node = workflow.get(node_id)
+    if not isinstance(node, dict):
+        return None
+    if node.get("class_type") != "LTXVImgToVideoInplaceKJ":
+        return None
+    inputs = node.get("inputs")
+    if not isinstance(inputs, dict):
+        return None
+    return inputs

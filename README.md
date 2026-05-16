@@ -188,6 +188,9 @@ python clients/ltx23-video.py \
   --output-dir ltx23-i2v-outputs
 ```
 
+For multi-keyframe LTX2.3 requests, ServerFactory applies the same keyframes in
+both the base latent generation stage and the latent upsample/refine stage.
+
 ComfyUI workflow:
 
 ```bash
