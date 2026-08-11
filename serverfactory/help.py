@@ -5,6 +5,7 @@ from html import escape
 from typing import Any
 
 from serverfactory.config import Settings
+from serverfactory.providers.indextts2 import EMOTION_TO_VECTOR
 from serverfactory.registry import ModelRegistry
 
 
@@ -18,11 +19,14 @@ ENDPOINTS = [
     {"method": "POST", "path": "/v1/models/{model}/unload", "auth_required": True, "description": "Unload a model or free the shared ComfyUI cache."},
     {"method": "POST", "path": "/v1/models/unload", "auth_required": True, "description": "Unload every registered model."},
     {"method": "POST", "path": "/v1/audio/speech", "auth_required": True, "description": "Text-to-speech."},
+    {"method": "POST", "path": "/v1/audio/speech/voxcpm2", "auth_required": True, "description": "VoxCPM2 TTS with uploaded reference or prompt audio."},
+    {"method": "POST", "path": "/v1/audio/speech/indextts2", "auth_required": True, "description": "IndexTTS2 TTS with uploaded prompt audio."},
     {"method": "POST", "path": "/v1/audio/transcriptions", "auth_required": True, "description": "Speech-to-text transcription."},
     {"method": "POST", "path": "/v1/images/segments", "auth_required": True, "description": "Text-prompted image segmentation."},
     {"method": "POST", "path": "/v1/images/generations", "auth_required": True, "description": "Image generation."},
     {"method": "POST", "path": "/v1/images/edits", "auth_required": True, "description": "Image-to-image editing with multipart image upload."},
     {"method": "POST", "path": "/v1/videos/generations", "auth_required": True, "description": "Video generation."},
+    {"method": "POST", "path": "/v1/blender/scripts", "auth_required": True, "description": "Run an uploaded Blender Python script and return output files."},
     {"method": "POST", "path": "/v1/comfyui/workflows", "auth_required": True, "description": "Run a ComfyUI API workflow JSON."},
 ]
 
@@ -36,8 +40,19 @@ USAGE_BY_MODALITY = {
         "optional_parameters": [
             "response_format",
             "voice",
+            "reference_audio",
+            "prompt_audio",
+            "prompt_text",
+            "voice_instruction",
             "cfg_value",
             "inference_timesteps",
+            "normalize",
+            "denoise",
+            "min_len",
+            "max_len",
+            "retry_badcase",
+            "retry_badcase_max_times",
+            "retry_badcase_ratio_threshold",
             "prompt_wav",
             "emo_vector",
             "emo_alpha",
@@ -94,6 +109,8 @@ USAGE_BY_MODALITY = {
             "steps",
             "cfg",
             "denoise",
+            "megapixels",
+            "batch_size",
             "filename_prefix",
             "return_files",
             "timeout",
@@ -131,19 +148,30 @@ USAGE_BY_MODALITY = {
         "optional_parameters": ["workflow_base_dir", "return_files", "timeout"],
         "returns": "JSON workflow outputs and optional content_base64 files",
     },
+    "blender": {
+        "endpoint": "/v1/blender/scripts",
+        "method": "POST",
+        "content_type": "multipart/form-data",
+        "required_parameters": ["model", "script"],
+        "optional_parameters": ["assets", "params", "return_files", "timeout"],
+        "returns": "JSON run metadata and optional content_base64 files",
+    },
 }
 
 
 CLIENTS = {
     "voxcpm2-tts": {
         "path": "clients/voxcpm2-tts.py",
-        "command": "python clients/voxcpm2-tts.py --base-url {base_url} --text 'text' --output tts.wav",
+        "command": (
+            "python clients/voxcpm2-tts.py --base-url {base_url} --text 'text' "
+            "--reference-audio speaker.wav --voice-instruction 'young gentle voice' --output tts.wav"
+        ),
     },
     "indextts2": {
         "path": "clients/indextts2.py",
         "command": (
             "python clients/indextts2.py --base-url {base_url} --text 'text' "
-            "--prompt-wav /path/to/reference.wav --output indextts2.wav"
+            "--prompt-audio reference.wav --output indextts2.wav"
         ),
     },
     "faster-whisper-large-v3": {
@@ -176,11 +204,26 @@ CLIENTS = {
             "--denoise 0.45 --output-dir zimage-i2i-outputs"
         ),
     },
+    "flux2-klein": {
+        "path": "clients/flux2-klein.py",
+        "command": (
+            "python clients/flux2-klein.py --base-url {base_url} "
+            "--image input.png --prompt 'keep subject, change background to rainy night' "
+            "--megapixels 1.0 --output-dir flux2-klein-outputs"
+        ),
+    },
     "ltx23-video": {
         "path": "clients/ltx23-video.py",
         "command": (
             "python clients/ltx23-video.py --base-url {base_url} "
             "--prompt 'cinematic shrine video' --seconds 3 --fps 30 --output-dir ltx23-outputs"
+        ),
+    },
+    "blender-python": {
+        "path": "clients/blender-python.py",
+        "command": (
+            "python clients/blender-python.py --base-url {base_url} "
+            "--script scene.py --asset texture.png --output-dir blender-outputs"
         ),
     },
     "comfyui-workflow": {
@@ -296,6 +339,109 @@ def _model_help_payload(model: Any, *, base_url: str) -> dict[str, Any]:
     payload = asdict(model)
     usage = dict(USAGE_BY_MODALITY.get(model.modality, {}))
     usage["model"] = model.id
+    if model.id == "voxcpm2-tts":
+        usage["endpoint"] = "/v1/audio/speech/voxcpm2"
+        usage["content_type"] = "multipart/form-data"
+        usage["enhanced_endpoint"] = {
+            "endpoint": "/v1/audio/speech/voxcpm2",
+            "method": "POST",
+            "content_type": "multipart/form-data",
+            "required_parameters": ["model", "input"],
+            "file_parameters": ["reference_audio", "prompt_audio"],
+            "optional_parameters": [
+                "prompt_text",
+                "voice_instruction",
+                "response_format",
+                "cfg_value",
+                "inference_timesteps",
+                "normalize",
+                "denoise",
+                "min_len",
+                "max_len",
+                "retry_badcase",
+                "retry_badcase_max_times",
+                "retry_badcase_ratio_threshold",
+            ],
+            "notes": [
+                "Use this endpoint when uploading reference or prompt audio.",
+                "Upload audio bytes as multipart files; do not send downstream local paths.",
+                "Uploaded audio is archived under /home/lby/GitHub/ServerFactory/runs/voxcpm2/<run_id>/inputs/.",
+                "voice_instruction is automatically wrapped with ASCII parentheses before synthesis.",
+            ],
+        }
+    if model.id == "indextts2":
+        usage["endpoint"] = "/v1/audio/speech/indextts2"
+        usage["content_type"] = "multipart/form-data"
+        usage["required_parameters"] = ["model", "input"]
+        usage["speaker_prompt_parameters"] = ["prompt_audio", "prompt_wav"]
+        usage["emotion_presets"] = sorted(EMOTION_TO_VECTOR)
+        usage["optional_parameters"] = [
+            "response_format",
+            "prompt_wav",
+            "emo_audio_prompt",
+            "emotion",
+            "delivery",
+            "intensity",
+            "emo_vector",
+            "emo_alpha",
+            "emo_audio",
+            "use_emo_text",
+            "emo_text",
+            "use_random",
+            "interval_silence",
+            "max_text_tokens_per_segment",
+            "do_sample",
+            "top_p",
+            "top_k",
+            "temperature",
+            "length_penalty",
+            "num_beams",
+            "repetition_penalty",
+            "max_mel_tokens",
+        ]
+        usage["enhanced_endpoint"] = {
+            "endpoint": "/v1/audio/speech/indextts2",
+            "method": "POST",
+            "content_type": "multipart/form-data",
+            "required_parameters": ["model", "input"],
+            "speaker_prompt_parameters": ["prompt_audio", "prompt_wav"],
+            "file_parameters": ["prompt_audio", "emo_audio"],
+            "emotion_presets": sorted(EMOTION_TO_VECTOR),
+            "optional_parameters": [
+                "response_format",
+                "prompt_wav",
+                "emo_audio_prompt",
+                "emotion",
+                "delivery",
+                "intensity",
+                "emo_vector",
+                "emo_alpha",
+                "emo_audio",
+                "use_emo_text",
+                "emo_text",
+                "use_random",
+                "interval_silence",
+                "max_text_tokens_per_segment",
+                "do_sample",
+                "top_p",
+                "top_k",
+                "temperature",
+                "length_penalty",
+                "num_beams",
+                "repetition_penalty",
+                "max_mel_tokens",
+            ],
+            "notes": [
+                "IndexTTS2 requires exactly one speaker prompt source: prompt_audio upload or prompt_wav server path.",
+                "Use prompt_audio for downstream machines; prompt_wav is only for files already visible to the server.",
+                "emo_audio upload and emo_audio_prompt server path are optional emotion reference sources.",
+                "emotion accepts the built-in presets: happy, angry, sad, fear, disgust, melancholy, surprise, calm.",
+                "delivery/intensity follow the existing NovelToAnime mapping and can build emo_text/emo_alpha automatically.",
+                "Upload audio bytes as multipart files; do not send downstream local paths.",
+                "Uploaded audio is archived under /home/lby/GitHub/ServerFactory/runs/indextts2/<run_id>/inputs/.",
+                "Legacy /v1/audio/speech JSON still accepts prompt_wav only when the file already exists on the server.",
+            ],
+        }
     if usage.get("endpoint"):
         usage["curl_example"] = _curl_example(model.id, usage)
     client = CLIENTS.get(model.id)
@@ -324,6 +470,7 @@ def _model_html(model: dict[str, Any]) -> str:
     client = usage.get("client") or {}
     optional = ", ".join(usage.get("optional_parameters") or [])
     required = ", ".join(usage.get("required_parameters") or [])
+    enhanced = usage.get("enhanced_endpoint") or {}
     load_behavior = model["load_behavior"]
     client_line = ""
     if client.get("path") or client.get("command"):
@@ -331,12 +478,22 @@ def _model_html(model: dict[str, Any]) -> str:
             f"<p>Client: <code>{escape(str(client.get('path') or 'curl'))}</code></p>"
             f"<pre>{escape(str(client.get('command') or ''))}</pre>"
         )
+    enhanced_line = ""
+    if enhanced:
+        files = ", ".join(enhanced.get("file_parameters") or [])
+        enhanced_line = (
+            f"<p>Enhanced endpoint: <code>{escape(enhanced.get('method', ''))} "
+            f"{escape(enhanced.get('endpoint', ''))}</code>; "
+            f"content type: <code>{escape(enhanced.get('content_type', ''))}</code>; "
+            f"files: <code>{escape(files)}</code></p>"
+        )
     return f"""
     <article>
       <h3><code>{escape(model['id'])}</code></h3>
       <p>{escape(str(model.get('description') or 'No description.'))}</p>
       <p>Modality: <code>{escape(model['modality'])}</code>; backend: <code>{escape(model['backend'])}</code>; loaded: <code>{escape(str(model['loaded']).lower())}</code></p>
       <p>Endpoint: <code>{escape(usage.get('method', ''))} {escape(usage.get('endpoint', ''))}</code></p>
+      {enhanced_line}
       <p>Required: <code>{escape(required)}</code></p>
       <p>Optional: <code>{escape(optional)}</code></p>
       <p>Load behavior: <code>{escape(load_behavior['scope'])}</code>; {escape(load_behavior['description'])}</p>
@@ -362,6 +519,11 @@ def _load_behavior(model: Any) -> dict[str, str]:
             "scope": "comfyui_backend",
             "description": "Starts or checks the fixed ComfyUI backend; model weights are loaded by ComfyUI when the workflow runs.",
         }
+    if model.backend == "blender-subprocess":
+        return {
+            "scope": "runtime_check",
+            "description": "Checks the Blender executable; Blender starts per request and exits when the script finishes.",
+        }
     return {
         "scope": "provider_specific",
         "description": "Calls the provider load hook and reports loaded_before/loaded_after.",
@@ -381,11 +543,28 @@ def _curl_example(model_id: str, usage: dict[str, Any]) -> str:
             f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
             f"-F model={model_id} -F image=@input.png -F prompt='edit instruction'"
         )
+    if endpoint == "/v1/audio/speech/indextts2":
+        return (
+            f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
+            f"-F model={model_id} -F input='text to synthesize' "
+            f"-F prompt_audio=@reference.wav -F emotion=calm"
+        )
+    if endpoint == "/v1/audio/speech/voxcpm2":
+        return (
+            f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
+            f"-F model={model_id} -F input='text to synthesize' "
+            f"-F reference_audio=@reference.wav"
+        )
     if endpoint == "/v1/videos/generations":
         return (
             f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
             f"-F model={model_id} -F positive_prompt='video prompt' "
             f"-F images=@start.png -F image_frames=0 -F image_strengths=1.0"
+        )
+    if endpoint == "/v1/blender/scripts":
+        return (
+            f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "
+            f"-F model={model_id} -F script=@scene.py -F params='{{\"camera\":\"front\"}}'"
         )
     return (
         f"curl -X POST {endpoint} -H 'Authorization: Bearer <token>' "

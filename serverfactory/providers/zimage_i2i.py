@@ -105,10 +105,16 @@ class ZImageI2IProvider(ProviderBase):
         steps: int | None = None,
         cfg: float | None = None,
         denoise: float | None = None,
+        megapixels: float | None = None,
+        batch_size: int | None = None,
         filename_prefix: str | None = None,
         return_files: bool = True,
         timeout: float | None = None,
     ) -> dict[str, object]:
+        if megapixels is not None:
+            raise ValueError("zimage-i2i does not support megapixels")
+        if batch_size is not None:
+            raise ValueError("zimage-i2i does not support batch_size")
         staged_input, staged_path = self._stage_input(image_bytes, image_filename)
         parameters = {
             "prompt": prompt,

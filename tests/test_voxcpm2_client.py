@@ -78,6 +78,56 @@ def test_voxcpm2_client_passes_optional_generation_params(tmp_path: Path) -> Non
     assert payload["inference_timesteps"] == 6
 
 
+def test_voxcpm2_client_uploads_reference_audio_as_multipart(tmp_path: Path) -> None:
+    module = load_client_module()
+    opener = FakeOpener(FakeResponse(b"fake-wav"))
+    reference = tmp_path / "reference.wav"
+    prompt = tmp_path / "prompt.wav"
+    reference.write_bytes(b"fake-reference-wav")
+    prompt.write_bytes(b"fake-prompt-wav")
+
+    module.generate(
+        "新的目标文本。",
+        tmp_path / "out.wav",
+        base_url="http://server:8866",
+        reference_audio=reference,
+        prompt_audio=prompt,
+        prompt_text="参考音频逐字稿。",
+        voice_instruction="年轻女性，温柔",
+        cfg_value=1.7,
+        inference_timesteps=12,
+        normalize=True,
+        denoise=True,
+        min_len=4,
+        max_len=512,
+        retry_badcase=False,
+        retry_badcase_max_times=2,
+        retry_badcase_ratio_threshold=4.5,
+        opener=opener,
+    )
+
+    request = opener.requests[0]["request"]
+    body = request.data
+    assert request.full_url == "http://server:8866/v1/audio/speech/voxcpm2"
+    assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
+    assert b'name="model"' in body
+    assert b"voxcpm2-tts" in body
+    assert b'name="input"' in body
+    assert "新的目标文本。".encode("utf-8") in body
+    assert b'name="reference_audio"; filename="reference.wav"' in body
+    assert b"fake-reference-wav" in body
+    assert b'name="prompt_audio"; filename="prompt.wav"' in body
+    assert b"fake-prompt-wav" in body
+    assert b'name="prompt_text"' in body
+    assert "参考音频逐字稿。".encode("utf-8") in body
+    assert b'name="voice_instruction"' in body
+    assert "年轻女性，温柔".encode("utf-8") in body
+    assert b'name="normalize"' in body
+    assert b"true" in body
+    assert b'name="retry_badcase"' in body
+    assert b"false" in body
+
+
 def test_voxcpm2_default_opener_passes_timeout_as_keyword(monkeypatch) -> None:
     module = load_client_module()
     calls = []
@@ -120,6 +170,25 @@ def test_voxcpm2_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> Non
             "1.5",
             "--inference-timesteps",
             "6",
+            "--reference-audio",
+            str(tmp_path / "reference.wav"),
+            "--prompt-audio",
+            str(tmp_path / "prompt.wav"),
+            "--prompt-text",
+            "参考音频逐字稿。",
+            "--voice-instruction",
+            "年轻女性，温柔",
+            "--normalize",
+            "--denoise",
+            "--min-len",
+            "4",
+            "--max-len",
+            "512",
+            "--no-retry-badcase",
+            "--retry-badcase-max-times",
+            "2",
+            "--retry-badcase-ratio-threshold",
+            "4.5",
             "--timeout",
             "12",
         ]
@@ -134,6 +203,17 @@ def test_voxcpm2_client_cli_passes_arguments(monkeypatch, tmp_path: Path) -> Non
                 "token": "abc",
                 "cfg_value": 1.5,
                 "inference_timesteps": 6,
+                "reference_audio": tmp_path / "reference.wav",
+                "prompt_audio": tmp_path / "prompt.wav",
+                "prompt_text": "参考音频逐字稿。",
+                "voice_instruction": "年轻女性，温柔",
+                "normalize": True,
+                "denoise": True,
+                "min_len": 4,
+                "max_len": 512,
+                "retry_badcase": False,
+                "retry_badcase_max_times": 2,
+                "retry_badcase_ratio_threshold": 4.5,
                 "timeout": 12.0,
             },
         }

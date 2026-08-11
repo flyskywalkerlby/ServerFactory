@@ -24,17 +24,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         device=str(payload["device"]),
         use_cuda_kernel=bool(payload["use_cuda_kernel"]),
     )
-    tts.infer(
-        spk_audio_prompt=str(payload["prompt_wav"]),
-        text=str(payload["text"]),
-        output_path=str(output_path),
-        emo_vector=_optional_list(payload.get("emo_vector")),
-        emo_alpha=float(payload["emo_alpha"]),
-        use_emo_text=bool(payload["use_emo_text"]),
-        emo_text=_optional_str(payload.get("emo_text")),
-        verbose=False,
-        max_text_tokens_per_segment=int(payload["max_text_tokens_per_segment"]),
-    )
+    kwargs = {
+        "spk_audio_prompt": str(payload["prompt_wav"]),
+        "text": str(payload["text"]),
+        "output_path": str(output_path),
+        "emo_audio_prompt": _optional_str(payload.get("emo_audio_prompt")),
+        "emo_vector": _optional_list(payload.get("emo_vector")),
+        "emo_alpha": float(payload["emo_alpha"]),
+        "use_emo_text": bool(payload["use_emo_text"]),
+        "emo_text": _optional_str(payload.get("emo_text")),
+        "use_random": bool(payload.get("use_random", False)),
+        "interval_silence": int(payload.get("interval_silence", 200)),
+        "verbose": False,
+        "max_text_tokens_per_segment": int(payload["max_text_tokens_per_segment"]),
+    }
+    generation_kwargs = payload.get("generation_kwargs")
+    if isinstance(generation_kwargs, dict):
+        kwargs.update(generation_kwargs)
+    tts.infer(**kwargs)
     return 0
 
 

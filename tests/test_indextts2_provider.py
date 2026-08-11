@@ -5,6 +5,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 
 import pytest
+
 from serverfactory.config import IndexTTS2Config
 from serverfactory.providers.indextts2 import IndexTTS2Provider
 
@@ -224,3 +225,69 @@ def test_indextts2_provider_surfaces_subprocess_failures(tmp_path: Path) -> None
 
     with pytest.raises(RuntimeError, match="runtime exploded"):
         provider.synthesize("到！", prompt_wav="/tmp/prompt.wav")
+
+
+def test_indextts2_provider_resolves_predefined_emotion_and_delivery(tmp_path: Path) -> None:
+    fake_model = FakeIndexTTS2()
+    provider = IndexTTS2Provider(
+        IndexTTS2Config(path=tmp_path, runtime="in_process"),
+        model_loader=lambda _: fake_model,
+    )
+
+    audio, media_type = provider.synthesize(
+        "快躲起来！",
+        prompt_wav="/srv/prompt.wav",
+        emotion="fear",
+        delivery="urgent",
+        intensity="high",
+    )
+
+    assert audio == b"fake-index-wav"
+    assert media_type == "audio/wav"
+    call = fake_model.infer_calls[0]
+    assert call["spk_audio_prompt"] == "/srv/prompt.wav"
+    assert call["emo_vector"] == [0.0, 0.1, 0.2, 0.9, 0.0, 0.1, 0.1, 0.0]
+    assert call["emo_alpha"] == 0.75
+    assert call["use_emo_text"] is True
+    assert call["emo_text"] == "请用急促地说、带有恐惧情绪的方式说这句话。"
+
+
+def test_indextts2_provider_forwards_emotion_audio_and_generation_kwargs(tmp_path: Path) -> None:
+    fake_model = FakeIndexTTS2()
+    provider = IndexTTS2Provider(
+        IndexTTS2Config(path=tmp_path, runtime="in_process"),
+        model_loader=lambda _: fake_model,
+    )
+
+    provider.synthesize(
+        "到！",
+        prompt_wav="/srv/prompt.wav",
+        emo_audio_prompt="/srv/emo.wav",
+        emo_alpha=0.8,
+        use_random=True,
+        interval_silence=180,
+        top_p=0.9,
+        top_k=12,
+        temperature=0.7,
+        max_mel_tokens=1200,
+    )
+
+    call = fake_model.infer_calls[0]
+    assert call["emo_audio_prompt"] == "/srv/emo.wav"
+    assert call["emo_alpha"] == 0.8
+    assert call["use_random"] is True
+    assert call["interval_silence"] == 180
+    assert call["top_p"] == 0.9
+    assert call["top_k"] == 12
+    assert call["temperature"] == 0.7
+    assert call["max_mel_tokens"] == 1200
+
+
+def test_indextts2_provider_rejects_unknown_emotion(tmp_path: Path) -> None:
+    provider = IndexTTS2Provider(
+        IndexTTS2Config(path=tmp_path, runtime="in_process"),
+        model_loader=lambda _: FakeIndexTTS2(),
+    )
+
+    with pytest.raises(ValueError, match="unsupported IndexTTS2 emotion"):
+        provider.synthesize("到！", prompt_wav="/srv/prompt.wav", emotion="unknown")

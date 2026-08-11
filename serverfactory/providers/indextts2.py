@@ -17,6 +17,57 @@ from serverfactory.config import IndexTTS2Config
 from serverfactory.providers.base import ModelMetadata, ProviderBase, release_python_memory
 
 
+EMOTION_TO_VECTOR: dict[str, list[float]] = {
+    "happy": [0.9, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.2],
+    "angry": [0.0, 0.9, 0.0, 0.1, 0.2, 0.0, 0.0, 0.0],
+    "sad": [0.0, 0.0, 0.9, 0.1, 0.0, 0.3, 0.0, 0.2],
+    "fear": [0.0, 0.1, 0.2, 0.9, 0.0, 0.1, 0.1, 0.0],
+    "disgust": [0.0, 0.5, 0.0, 0.1, 0.9, 0.0, 0.0, 0.0],
+    "melancholy": [0.0, 0.0, 0.4, 0.0, 0.0, 0.9, 0.0, 0.3],
+    "surprise": [0.2, 0.1, 0.0, 0.2, 0.0, 0.0, 0.9, 0.0],
+    "calm": [0.0, 0.0, 0.1, 0.0, 0.0, 0.1, 0.0, 0.9],
+}
+
+EMOTION_ALIASES = {
+    "afraid": "fear",
+    "disgusted": "disgust",
+    "melancholic": "melancholy",
+    "surprised": "surprise",
+    "开心": "happy",
+    "愤怒": "angry",
+    "悲伤": "sad",
+    "恐惧": "fear",
+    "厌恶": "disgust",
+    "忧郁": "melancholy",
+    "惊讶": "surprise",
+    "平静": "calm",
+}
+
+DELIVERY_TO_CN = {
+    "normal": "平稳",
+    "whisper": "压低声音",
+    "shout": "大声喊出",
+    "scream": "惊叫尖叫",
+    "trembling": "发抖地说",
+    "crying": "带哭腔地说",
+    "urgent": "急促地说",
+    "exhausted": "疲惫虚弱地说",
+}
+
+EMOTION_TO_CN = {
+    "happy": "开心",
+    "angry": "愤怒",
+    "sad": "悲伤",
+    "fear": "恐惧",
+    "disgust": "厌恶",
+    "melancholy": "忧郁",
+    "surprise": "惊讶",
+    "calm": "平静",
+}
+
+INTENSITY_TO_ALPHA = {"low": 0.35, "medium": 0.55, "high": 0.75}
+
+
 class IndexTTS2Provider(ProviderBase):
     def __init__(
         self,
@@ -49,6 +100,7 @@ class IndexTTS2Provider(ProviderBase):
                 "runtime": self._config.runtime,
                 "emo_alpha": self._config.emo_alpha,
                 "max_text_tokens_per_segment": self._config.max_text_tokens_per_segment,
+                "emotion_presets": sorted(EMOTION_TO_VECTOR),
             },
         )
 
@@ -127,17 +179,33 @@ class IndexTTS2Provider(ProviderBase):
         *,
         prompt_wav: str | None = None,
         response_format: str = "wav",
+        emo_audio_prompt: str | None = None,
         emo_vector: list[float] | None = None,
         emo_alpha: float | None = None,
         use_emo_text: bool | None = None,
         emo_text: str | None = None,
+        emotion: str | None = None,
+        delivery: str | None = None,
+        intensity: str | None = None,
+        use_random: bool | None = None,
+        interval_silence: int | None = None,
         max_text_tokens_per_segment: int | None = None,
-        **_: object,
+        **generation_kwargs: object,
     ) -> tuple[bytes, str]:
         if response_format != "wav":
             raise ValueError("IndexTTS2Provider only supports response_format='wav'.")
         if not prompt_wav:
             raise ValueError("IndexTTS2Provider requires prompt_wav.")
+        controls = _resolve_controls(
+            emo_vector=emo_vector,
+            emo_alpha=emo_alpha,
+            default_emo_alpha=self._config.emo_alpha,
+            use_emo_text=use_emo_text,
+            emo_text=emo_text,
+            emotion=emotion,
+            delivery=delivery,
+            intensity=intensity,
+        )
 
         with self._lock:
             temp_path = _temp_wav_path()
@@ -146,11 +214,19 @@ class IndexTTS2Provider(ProviderBase):
                     text=text,
                     prompt_wav=prompt_wav,
                     output_path=temp_path,
-                    emo_vector=emo_vector,
-                    emo_alpha=emo_alpha,
-                    use_emo_text=use_emo_text,
-                    emo_text=emo_text,
+                    emo_audio_prompt=emo_audio_prompt,
+                    emo_vector=controls["emo_vector"],
+                    emo_alpha=controls["emo_alpha"],
+                    use_emo_text=controls["use_emo_text"],
+                    emo_text=controls["emo_text"],
+                    use_random=use_random,
+                    interval_silence=interval_silence,
                     max_text_tokens_per_segment=max_text_tokens_per_segment,
+                    generation_kwargs={
+                        key: value
+                        for key, value in generation_kwargs.items()
+                        if value is not None
+                    },
                 )
                 if self._config.runtime == "in_process" or self._model_loader is not None:
                     self._infer_in_process(payload)
@@ -170,11 +246,15 @@ class IndexTTS2Provider(ProviderBase):
         text: str,
         prompt_wav: str,
         output_path: Path,
+        emo_audio_prompt: str | None,
         emo_vector: list[float] | None,
-        emo_alpha: float | None,
-        use_emo_text: bool | None,
+        emo_alpha: float,
+        use_emo_text: bool,
         emo_text: str | None,
+        use_random: bool | None,
+        interval_silence: int | None,
         max_text_tokens_per_segment: int | None,
+        generation_kwargs: dict[str, object],
     ) -> dict[str, object]:
         return {
             "model_dir": str(self._config.path),
@@ -186,30 +266,25 @@ class IndexTTS2Provider(ProviderBase):
             "prompt_wav": prompt_wav,
             "text": text,
             "output_path": str(output_path),
+            "emo_audio_prompt": emo_audio_prompt,
             "emo_vector": emo_vector,
-            "emo_alpha": self._config.emo_alpha if emo_alpha is None else emo_alpha,
-            "use_emo_text": bool(use_emo_text),
+            "emo_alpha": emo_alpha,
+            "use_emo_text": use_emo_text,
             "emo_text": emo_text,
+            "use_random": bool(use_random),
+            "interval_silence": 200 if interval_silence is None else interval_silence,
             "max_text_tokens_per_segment": (
                 self._config.max_text_tokens_per_segment
                 if max_text_tokens_per_segment is None
                 else max_text_tokens_per_segment
             ),
+            "generation_kwargs": generation_kwargs,
         }
 
     def _infer_in_process(self, payload: dict[str, object]) -> None:
         model = self._load_model()
-        model.infer(
-            spk_audio_prompt=payload["prompt_wav"],
-            text=payload["text"],
-            output_path=payload["output_path"],
-            emo_vector=payload["emo_vector"],
-            emo_alpha=payload["emo_alpha"],
-            use_emo_text=payload["use_emo_text"],
-            emo_text=payload["emo_text"],
-            verbose=False,
-            max_text_tokens_per_segment=payload["max_text_tokens_per_segment"],
-        )
+        kwargs = _infer_kwargs(payload)
+        model.infer(**kwargs)
 
     def _infer_worker(self, payload: dict[str, object]) -> None:
         self._load_worker().infer(payload)
@@ -456,6 +531,109 @@ class IndexTTS2Worker:
                     process.kill()
             finally:
                 process.wait(timeout=10)
+
+
+def _infer_kwargs(payload: dict[str, object]) -> dict[str, object]:
+    kwargs = {
+        "spk_audio_prompt": payload["prompt_wav"],
+        "text": payload["text"],
+        "output_path": payload["output_path"],
+        "emo_audio_prompt": payload.get("emo_audio_prompt"),
+        "emo_vector": payload.get("emo_vector"),
+        "emo_alpha": payload["emo_alpha"],
+        "use_emo_text": payload["use_emo_text"],
+        "emo_text": payload.get("emo_text"),
+        "use_random": payload["use_random"],
+        "interval_silence": payload["interval_silence"],
+        "verbose": False,
+        "max_text_tokens_per_segment": payload["max_text_tokens_per_segment"],
+    }
+    generation_kwargs = payload.get("generation_kwargs")
+    if isinstance(generation_kwargs, dict):
+        kwargs.update(generation_kwargs)
+    return kwargs
+
+
+def _resolve_controls(
+    *,
+    emo_vector: list[float] | None,
+    emo_alpha: float | None,
+    default_emo_alpha: float,
+    use_emo_text: bool | None,
+    emo_text: str | None,
+    emotion: str | None,
+    delivery: str | None,
+    intensity: str | None,
+) -> dict[str, object]:
+    emotion_key = _normalize_emotion(emotion)
+    if emotion_key is not None:
+        if emo_vector is not None:
+            raise ValueError("Use either emotion or emo_vector, not both.")
+        emo_vector = EMOTION_TO_VECTOR[emotion_key]
+
+    delivery_key = _normalize_choice("delivery", delivery, DELIVERY_TO_CN)
+    intensity_key = _normalize_choice("intensity", intensity, INTENSITY_TO_ALPHA)
+    if delivery_key is not None or intensity_key is not None:
+        if emotion_key is None:
+            raise ValueError("delivery or intensity requires emotion.")
+        delivery_key = delivery_key or "normal"
+        intensity_key = intensity_key or "low"
+        if emo_text is None:
+            emo_text = _build_emo_text(
+                emotion=emotion_key,
+                delivery=delivery_key,
+                intensity=intensity_key,
+            )
+        if emo_alpha is None:
+            emo_alpha = _build_emo_alpha(delivery=delivery_key, intensity=intensity_key)
+        if emo_text is not None and use_emo_text is None:
+            use_emo_text = True
+
+    return {
+        "emo_vector": emo_vector,
+        "emo_alpha": default_emo_alpha if emo_alpha is None else emo_alpha,
+        "use_emo_text": bool(use_emo_text),
+        "emo_text": emo_text,
+    }
+
+
+def _normalize_emotion(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    key = value.strip().lower()
+    key = EMOTION_ALIASES.get(key, key)
+    if key not in EMOTION_TO_VECTOR:
+        raise ValueError(
+            "unsupported IndexTTS2 emotion: "
+            f"{value}. Supported: {', '.join(sorted(EMOTION_TO_VECTOR))}."
+        )
+    return key
+
+
+def _normalize_choice(
+    name: str,
+    value: str | None,
+    allowed: dict[str, object],
+) -> str | None:
+    if value is None or not value.strip():
+        return None
+    key = value.strip().lower()
+    if key not in allowed:
+        raise ValueError(f"unsupported IndexTTS2 {name}: {value}. Supported: {', '.join(sorted(allowed))}.")
+    return key
+
+
+def _build_emo_text(*, emotion: str, delivery: str, intensity: str) -> str | None:
+    if delivery == "normal" and intensity == "low":
+        return None
+    return f"请用{DELIVERY_TO_CN[delivery]}、带有{EMOTION_TO_CN[emotion]}情绪的方式说这句话。"
+
+
+def _build_emo_alpha(*, delivery: str, intensity: str) -> float:
+    alpha = INTENSITY_TO_ALPHA[intensity]
+    if delivery in {"scream", "shout", "urgent", "crying"}:
+        alpha = max(alpha, 0.65)
+    return alpha
 
 
 def _temp_wav_path() -> Path:

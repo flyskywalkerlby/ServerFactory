@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import replace
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -31,7 +32,12 @@ class FakeTTSProvider(ProviderBase):
         return {"ok": True}
 
     def synthesize(self, text: str, **kwargs: object) -> tuple[bytes, str]:
-        self.calls.append({"text": text, **kwargs})
+        call = {"text": text, **kwargs}
+        for key in ("reference_wav_path", "prompt_wav_path", "prompt_wav", "emo_audio_prompt"):
+            path = kwargs.get(key)
+            if path and Path(str(path)).exists():
+                call[f"{key}_bytes"] = Path(str(path)).read_bytes()
+        self.calls.append(call)
         return f"wav:{text}:{kwargs.get('cfg_value')}".encode(), "audio/wav"
 
     def unload(self) -> dict[str, object]:
@@ -219,6 +225,8 @@ class FakeImageEditProvider(ProviderBase):
                 "steps": kwargs["steps"],
                 "cfg": kwargs["cfg"],
                 "denoise": kwargs["denoise"],
+                "megapixels": kwargs["megapixels"],
+                "batch_size": kwargs["batch_size"],
                 "filename_prefix": kwargs["filename_prefix"],
                 "staged_input": "serverfactory/zimage-i2i/uploaded.png",
             },
@@ -283,6 +291,45 @@ class FakeVideoProvider(ProviderBase):
         }
 
 
+class FakeBlenderProvider(ProviderBase):
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    @property
+    def metadata(self) -> ModelMetadata:
+        return ModelMetadata(
+            id="fake-blender",
+            modality="blender",
+            backend="fake",
+            loaded=False,
+        )
+
+    def health(self) -> dict[str, object]:
+        return {"ok": True}
+
+    def run_script(self, **kwargs: object) -> dict[str, object]:
+        self.calls.append(kwargs)
+        return {
+            "run_id": "run-1",
+            "status": "success",
+            "exit_code": 0,
+            "duration_seconds": 1.25,
+            "run_dir": "/server/runs/blender/run-1",
+            "parameters": {"camera": "front"},
+            "outputs": [
+                {
+                    "filename": "render.png",
+                    "relative_path": "render.png",
+                    "size_bytes": 15,
+                    "server_path": "/server/runs/blender/run-1/outputs/render.png",
+                    "content_base64": "ZmFrZS1yZW5kZXI=",
+                }
+            ],
+            "stdout_tail": "rendered\n",
+            "stderr_tail": "",
+        }
+
+
 def make_client(settings: Settings | None = None) -> TestClient:
     registry = ModelRegistry()
     registry.register(FakeTTSProvider())
@@ -290,10 +337,10 @@ def make_client(settings: Settings | None = None) -> TestClient:
     return TestClient(create_app(settings or Settings(), registry))
 
 
-def make_tts_client(provider: FakeTTSProvider) -> TestClient:
+def make_tts_client(provider: FakeTTSProvider, settings: Settings | None = None) -> TestClient:
     registry = ModelRegistry()
     registry.register(provider)
-    return TestClient(create_app(Settings(), registry))
+    return TestClient(create_app(settings or Settings(), registry))
 
 
 def make_vision_client(provider: FakeVisionProvider) -> TestClient:
@@ -326,6 +373,12 @@ def make_video_client(provider: FakeVideoProvider) -> TestClient:
     return TestClient(create_app(Settings(), registry))
 
 
+def make_blender_client(provider: FakeBlenderProvider) -> TestClient:
+    registry = ModelRegistry()
+    registry.register(provider)
+    return TestClient(create_app(Settings(), registry))
+
+
 def make_help_client() -> TestClient:
     registry = ModelRegistry()
     registry.register(FakeTTSProvider())
@@ -335,6 +388,7 @@ def make_help_client() -> TestClient:
     registry.register(FakeImageGenerationProvider())
     registry.register(FakeImageEditProvider())
     registry.register(FakeVideoProvider())
+    registry.register(FakeBlenderProvider())
     return TestClient(create_app(Settings(), registry))
 
 
@@ -387,6 +441,8 @@ def test_help_page_returns_human_readable_usage_without_auth() -> None:
     assert "/v1/images/generations" in response.text
     assert "fake-image-edit" in response.text
     assert "/v1/images/edits" in response.text
+    assert "fake-blender" in response.text
+    assert "/v1/blender/scripts" in response.text
 
 
 def test_json_help_requires_auth_and_returns_model_usage() -> None:
@@ -436,6 +492,13 @@ def test_json_help_requires_auth_and_returns_model_usage() -> None:
         "prompt",
     ]
     assert any(endpoint["path"] == "/v1/images/edits" for endpoint in payload["endpoints"])
+    assert model_by_id["fake-blender"]["usage"]["endpoint"] == "/v1/blender/scripts"
+    assert model_by_id["fake-blender"]["usage"]["content_type"] == "multipart/form-data"
+    assert model_by_id["fake-blender"]["usage"]["required_parameters"] == [
+        "model",
+        "script",
+    ]
+    assert any(endpoint["path"] == "/v1/blender/scripts" for endpoint in payload["endpoints"])
 
 
 def test_speech_endpoint_returns_wav_bytes() -> None:
@@ -478,6 +541,167 @@ def test_speech_endpoint_forwards_indextts2_fields() -> None:
     assert provider.calls[0]["use_emo_text"] is True
     assert provider.calls[0]["emo_text"] == "请开心地说。"
     assert provider.calls[0]["max_text_tokens_per_segment"] == 88
+
+
+def test_indextts2_multipart_speech_endpoint_uploads_prompt_audio(tmp_path: Path) -> None:
+    provider = FakeTTSProvider()
+    base_settings = Settings()
+    settings = replace(
+        base_settings,
+        models=replace(
+            base_settings.models,
+            indextts2=replace(base_settings.models.indextts2, runs_root=tmp_path),
+        ),
+    )
+    client = make_tts_client(provider, settings)
+
+    response = client.post(
+        "/v1/audio/speech/indextts2",
+        data={
+            "model": "fake-tts",
+            "input": "新的目标文本。",
+            "emotion": "calm",
+            "emo_alpha": "0.7",
+            "use_emo_text": "true",
+            "emo_text": "请开心地说。",
+            "delivery": "urgent",
+            "intensity": "high",
+            "use_random": "true",
+            "interval_silence": "180",
+            "top_p": "0.9",
+            "max_text_tokens_per_segment": "88",
+        },
+        files={
+            "prompt_audio": ("prompt.wav", b"fake-index-prompt-wav", "audio/wav"),
+            "emo_audio": ("emo.wav", b"fake-index-emo-wav", "audio/wav"),
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    call = provider.calls[0]
+    assert call["text"] == "新的目标文本。"
+    assert call["prompt_wav_bytes"] == b"fake-index-prompt-wav"
+    assert call["emo_audio_prompt_bytes"] == b"fake-index-emo-wav"
+    assert call["emotion"] == "calm"
+    assert call["emo_alpha"] == 0.7
+    assert call["use_emo_text"] is True
+    assert call["emo_text"] == "请开心地说。"
+    assert call["delivery"] == "urgent"
+    assert call["intensity"] == "high"
+    assert call["use_random"] is True
+    assert call["interval_silence"] == 180
+    assert call["top_p"] == 0.9
+    assert call["max_text_tokens_per_segment"] == 88
+    assert response.content == "wav:新的目标文本。:None".encode()
+
+
+def test_indextts2_multipart_speech_endpoint_accepts_server_prompt_wav(tmp_path: Path) -> None:
+    provider = FakeTTSProvider()
+    base_settings = Settings()
+    settings = replace(
+        base_settings,
+        models=replace(
+            base_settings.models,
+            indextts2=replace(base_settings.models.indextts2, runs_root=tmp_path),
+        ),
+    )
+    client = make_tts_client(provider, settings)
+
+    response = client.post(
+        "/v1/audio/speech/indextts2",
+        data={
+            "model": "fake-tts",
+            "input": "新的目标文本。",
+            "prompt_wav": "/srv/reference.wav",
+            "emo_audio_prompt": "/srv/emotion.wav",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    call = provider.calls[0]
+    assert call["prompt_wav"] == "/srv/reference.wav"
+    assert call["emo_audio_prompt"] == "/srv/emotion.wav"
+
+
+def test_indextts2_multipart_speech_endpoint_rejects_missing_speaker_prompt(tmp_path: Path) -> None:
+    provider = FakeTTSProvider()
+    base_settings = Settings()
+    settings = replace(
+        base_settings,
+        models=replace(
+            base_settings.models,
+            indextts2=replace(base_settings.models.indextts2, runs_root=tmp_path),
+        ),
+    )
+    client = make_tts_client(provider, settings)
+
+    response = client.post(
+        "/v1/audio/speech/indextts2",
+        data={"model": "fake-tts", "input": "新的目标文本。"},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["type"] == "invalid_indextts2_request"
+
+
+def test_voxcpm2_multipart_speech_endpoint_uploads_reference_audio(tmp_path: Path) -> None:
+    provider = FakeTTSProvider()
+    base_settings = Settings()
+    settings = replace(
+        base_settings,
+        models=replace(
+            base_settings.models,
+            voxcpm2_tts=replace(base_settings.models.voxcpm2_tts, runs_root=tmp_path),
+        ),
+    )
+    client = make_tts_client(provider, settings)
+
+    response = client.post(
+        "/v1/audio/speech/voxcpm2",
+        data={
+            "model": "fake-tts",
+            "input": "新的目标文本。",
+            "prompt_text": "参考音频逐字稿。",
+            "voice_instruction": "年轻女性，温柔，语速稍慢",
+            "cfg_value": "1.7",
+            "inference_timesteps": "12",
+            "normalize": "true",
+            "denoise": "true",
+            "min_len": "4",
+            "max_len": "512",
+            "retry_badcase": "false",
+            "retry_badcase_max_times": "2",
+            "retry_badcase_ratio_threshold": "4.5",
+        },
+        files={
+            "reference_audio": ("reference.wav", b"fake-reference-wav", "audio/wav"),
+            "prompt_audio": ("prompt.wav", b"fake-prompt-wav", "audio/wav"),
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    call = provider.calls[0]
+    assert call["text"] == "新的目标文本。"
+    assert call["reference_wav_path_bytes"] == b"fake-reference-wav"
+    assert call["prompt_wav_path_bytes"] == b"fake-prompt-wav"
+    assert call["prompt_text"] == "参考音频逐字稿。"
+    assert call["voice_instruction"] == "年轻女性，温柔，语速稍慢"
+    assert call["cfg_value"] == 1.7
+    assert call["inference_timesteps"] == 12
+    assert call["normalize"] is True
+    assert call["denoise"] is True
+    assert call["min_len"] == 4
+    assert call["max_len"] == 512
+    assert call["retry_badcase"] is False
+    assert call["retry_badcase_max_times"] == 2
+    assert call["retry_badcase_ratio_threshold"] == 4.5
+    assert response.content == "wav:新的目标文本。:1.7".encode()
 
 
 def test_model_health_returns_provider_health() -> None:
@@ -752,6 +976,8 @@ def test_image_edits_endpoint_uploads_image_and_runs_provider() -> None:
             "steps": "12",
             "cfg": "1.5",
             "denoise": "0.55",
+            "megapixels": "1.5",
+            "batch_size": "2",
             "filename_prefix": "serverfactory/zimage-i2i/test",
             "return_files": "true",
             "timeout": "33",
@@ -771,6 +997,8 @@ def test_image_edits_endpoint_uploads_image_and_runs_provider() -> None:
             "steps": 12,
             "cfg": 1.5,
             "denoise": 0.55,
+            "megapixels": 1.5,
+            "batch_size": 2,
             "filename_prefix": "serverfactory/zimage-i2i/test",
             "return_files": True,
             "timeout": 33.0,
@@ -787,6 +1015,8 @@ def test_image_edits_endpoint_uploads_image_and_runs_provider() -> None:
             "steps": 12,
             "cfg": 1.5,
             "denoise": 0.55,
+            "megapixels": 1.5,
+            "batch_size": 2,
             "filename_prefix": "serverfactory/zimage-i2i/test",
             "staged_input": "serverfactory/zimage-i2i/uploaded.png",
         },
@@ -915,6 +1145,83 @@ def test_video_generations_endpoint_uploads_ltx23_images() -> None:
     assert provider.calls[0]["return_files"] is False
 
 
+def test_blender_scripts_endpoint_runs_uploaded_script() -> None:
+    provider = FakeBlenderProvider()
+    client = make_blender_client(provider)
+
+    response = client.post(
+        "/v1/blender/scripts",
+        data={
+            "model": "fake-blender",
+            "params": '{"camera":"front"}',
+            "return_files": "true",
+            "timeout": "33",
+        },
+        files=[
+            ("script", ("scene.py", b"import bpy\n", "text/x-python")),
+            ("assets", ("texture.png", b"fake-texture", "image/png")),
+            ("assets", ("mesh.obj", b"fake-mesh", "text/plain")),
+        ],
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls == [
+        {
+            "script_bytes": b"import bpy\n",
+            "script_filename": "scene.py",
+            "assets": [
+                {"filename": "texture.png", "content": b"fake-texture"},
+                {"filename": "mesh.obj", "content": b"fake-mesh"},
+            ],
+            "params_json": '{"camera":"front"}',
+            "return_files": True,
+            "timeout": 33.0,
+        }
+    ]
+    assert response.json() == {
+        "model": "fake-blender",
+        "run_id": "run-1",
+        "status": "success",
+        "exit_code": 0,
+        "duration_seconds": 1.25,
+        "run_dir": "/server/runs/blender/run-1",
+        "parameters": {"camera": "front"},
+        "outputs": [
+            {
+                "filename": "render.png",
+                "relative_path": "render.png",
+                "size_bytes": 15,
+                "server_path": "/server/runs/blender/run-1/outputs/render.png",
+                "content_base64": "ZmFrZS1yZW5kZXI=",
+            }
+        ],
+        "stdout_tail": "rendered\n",
+        "stderr_tail": "",
+    }
+
+
+def test_video_generations_endpoint_preserves_empty_negative_prompt_with_images() -> None:
+    provider = FakeVideoProvider()
+    client = make_video_client(provider)
+
+    response = client.post(
+        "/v1/videos/generations",
+        data={
+            "model": "fake-video",
+            "positive_prompt": "cinematic shrine video",
+            "negative_prompt": "",
+            "frames": "89",
+            "return_files": "false",
+        },
+        files=[("images", ("start.png", b"fake-start-png", "image/png"))],
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert provider.calls[0]["negative_prompt"] == ""
+
+
 def test_unknown_model_returns_structured_404() -> None:
     client = make_client()
 
@@ -928,6 +1235,28 @@ def test_unknown_model_returns_structured_404() -> None:
     assert response.json() == {
         "error": {"type": "unknown_model", "message": "Unknown model: missing"}
     }
+
+
+def test_multipart_sent_to_json_speech_endpoint_returns_validation_error() -> None:
+    registry = ModelRegistry()
+    registry.register(FakeTTSProvider())
+    client = TestClient(create_app(Settings(), registry), raise_server_exceptions=False)
+
+    response = client.post(
+        "/v1/audio/speech",
+        data={
+            "model": "fake-tts",
+            "input": "dao",
+            "use_emo_text": "true",
+        },
+        files={"prompt_wav": ("prompt.wav", b"\x88\x00\xff\x00fake-audio", "audio/wav")},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["error"]["type"] == "validation_error"
+    assert "multipart/form-data" in payload["error"]["message"]
 
 
 def test_bearer_token_auth_when_configured() -> None:

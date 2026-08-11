@@ -80,6 +80,18 @@ class VoxCPM2Provider(ProviderBase):
         response_format: str = "wav",
         cfg_value: float | None = None,
         inference_timesteps: int | None = None,
+        reference_wav_path: str | None = None,
+        prompt_wav_path: str | None = None,
+        prompt_wav: str | None = None,
+        prompt_text: str | None = None,
+        voice_instruction: str | None = None,
+        normalize: bool | None = None,
+        denoise: bool | None = None,
+        min_len: int | None = None,
+        max_len: int | None = None,
+        retry_badcase: bool | None = None,
+        retry_badcase_max_times: int | None = None,
+        retry_badcase_ratio_threshold: float | None = None,
         **_: object,
     ) -> tuple[bytes, str]:
         if response_format != "wav":
@@ -87,15 +99,31 @@ class VoxCPM2Provider(ProviderBase):
 
         with self._lock:
             model = self._load_model()
-            wav = model.generate(
-                text=text,
-                cfg_value=self._config.cfg_value if cfg_value is None else cfg_value,
-                inference_timesteps=(
+            generate_kwargs: dict[str, object] = {
+                "text": _apply_voice_instruction(text, voice_instruction),
+                "cfg_value": self._config.cfg_value if cfg_value is None else cfg_value,
+                "inference_timesteps": (
                     self._config.inference_timesteps
                     if inference_timesteps is None
                     else inference_timesteps
                 ),
-            )
+            }
+            optional = {
+                "reference_wav_path": reference_wav_path,
+                "prompt_wav_path": prompt_wav_path or prompt_wav,
+                "prompt_text": prompt_text,
+                "normalize": normalize,
+                "denoise": denoise,
+                "min_len": min_len,
+                "max_len": max_len,
+                "retry_badcase": retry_badcase,
+                "retry_badcase_max_times": retry_badcase_max_times,
+                "retry_badcase_ratio_threshold": retry_badcase_ratio_threshold,
+            }
+            for key, value in optional.items():
+                if value is not None:
+                    generate_kwargs[key] = value
+            wav = model.generate(**generate_kwargs)
             sample_rate = int(model.tts_model.sample_rate)
             output = BytesIO()
             self._load_soundfile().write(output, wav, sample_rate, format="WAV")
@@ -121,3 +149,12 @@ class VoxCPM2Provider(ProviderBase):
 
             self._soundfile = soundfile
         return self._soundfile
+
+
+def _apply_voice_instruction(text: str, voice_instruction: str | None) -> str:
+    if voice_instruction is None or not voice_instruction.strip():
+        return text
+    instruction = voice_instruction.strip()
+    if instruction.startswith("(") and instruction.endswith(")"):
+        return f"{instruction}{text}"
+    return f"({instruction}){text}"

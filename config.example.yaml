@@ -13,6 +13,7 @@ models:
     optimize: false
     cfg_value: 2.0
     inference_timesteps: 10
+    runs_root: /home/lby/GitHub/ServerFactory/runs/voxcpm2
   faster_whisper_large_v3:
     path: /mnt/d/Models/ASR/faster-whisper-large-v3
     device: cuda
@@ -32,6 +33,7 @@ models:
     runner_timeout_seconds: 900
     emo_alpha: 0.55
     max_text_tokens_per_segment: 120
+    runs_root: /home/lby/GitHub/ServerFactory/runs/indextts2
   sam3_image:
     checkpoint: /mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt
     upstream_root: /home/lby/GitHub/model_exploration/sam3/_upstream
@@ -76,6 +78,26 @@ models:
     denoise: 0.45
     filename_prefix: serverfactory/zimage-i2i
     input_subdir: serverfactory/zimage-i2i
+  flux2_klein:
+    base_workflow: /home/lby/GitHub/model_exploration/flux2_klein/_novel_visual_engine_port/workflows/flux2_klein_4b_edit.json
+    server: http://127.0.0.1:8188
+    windows_bridge: true
+    scripts_root: /home/lby/GitHub/NovelToAnime/server/comfyui/scripts
+    input_root: /mnt/d/StableDiffusion/ComfyUI_windows_portable_nvidia/ComfyUI/input
+    timeout: 7200
+    poll_interval: 1
+    negative_prompt: ""
+    steps: 4
+    cfg: 1.0
+    megapixels: 1.0
+    batch_size: 1
+    filename_prefix: serverfactory/flux2-klein
+    input_subdir: serverfactory/flux2-klein
+  blender_python:
+    blender_exe: /mnt/d/Blender/Blender5.1/blender.exe
+    runs_root: /home/lby/GitHub/ServerFactory/runs/blender
+    timeout: 7200
+    max_return_file_bytes: 104857600
   ltx23_video:
     base_workflow: /home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3/workflows/ltx23_aio_low_vram_api.json
     vendor_root: /home/lby/GitHub/NovelToAnime/server/comfyui/ltx2_3

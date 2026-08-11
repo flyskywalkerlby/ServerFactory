@@ -82,6 +82,50 @@ def test_voxcpm2_provider_lazy_loads_and_writes_wav_bytes() -> None:
     assert fake_sf.write_calls[0]["format"] == "WAV"
 
 
+def test_voxcpm2_provider_forwards_reference_prompt_and_control_params() -> None:
+    fake_model = FakeVoxModel()
+    provider = VoxCPM2Provider(
+        VoxCPM2Config(path=Path("/models/tts")),
+        model_loader=lambda config: fake_model,
+        soundfile_module=FakeSoundFile(),
+    )
+
+    provider.synthesize(
+        "新的目标文本。",
+        reference_wav_path="/tmp/reference.wav",
+        prompt_wav_path="/tmp/prompt.wav",
+        prompt_text="参考音频逐字稿。",
+        voice_instruction="年轻女性，温柔，语速稍慢",
+        cfg_value=1.7,
+        inference_timesteps=12,
+        normalize=True,
+        denoise=True,
+        min_len=4,
+        max_len=512,
+        retry_badcase=False,
+        retry_badcase_max_times=2,
+        retry_badcase_ratio_threshold=4.5,
+    )
+
+    assert fake_model.generate_calls == [
+        {
+            "text": "(年轻女性，温柔，语速稍慢)新的目标文本。",
+            "cfg_value": 1.7,
+            "inference_timesteps": 12,
+            "reference_wav_path": "/tmp/reference.wav",
+            "prompt_wav_path": "/tmp/prompt.wav",
+            "prompt_text": "参考音频逐字稿。",
+            "normalize": True,
+            "denoise": True,
+            "min_len": 4,
+            "max_len": 512,
+            "retry_badcase": False,
+            "retry_badcase_max_times": 2,
+            "retry_badcase_ratio_threshold": 4.5,
+        }
+    ]
+
+
 def test_voxcpm2_provider_load_preloads_model_without_generating_audio() -> None:
     fake_model = FakeVoxModel()
     load_calls = []

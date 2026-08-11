@@ -8,12 +8,14 @@ ServerFactory is a local model API gateway. The first target is audio:
 - SAM3 image segmentation from `/mnt/d/Novel2Anime/models/image/segmentation/sam3/sam3.pt`
 - ZImage text-to-image through the existing Windows ComfyUI server
 - ZImage image-to-image editing through the existing Windows ComfyUI server
+- FLUX.2 Klein 4B image editing through the existing Windows ComfyUI server
 - LTX2.3 video generation through the existing Windows ComfyUI server
+- Blender Python script execution through Windows Blender
 - ComfyUI API workflows through the existing Windows ComfyUI server
 
 The service is designed to run locally by default and can be exposed to other machines through SSH tunneling or by binding to a LAN interface with bearer-token auth enabled.
 IndexTTS2 runs as a persistent worker in the existing `indextts` conda environment by default, so its dependency versions stay isolated from the main API process while the model stays loaded between requests.
-ZImage, LTX2.3, and raw ComfyUI workflows use the existing NovelToAnime PowerShell bridge by default, so downstream callers only talk to ServerFactory.
+ZImage, FLUX.2 Klein, LTX2.3, and raw ComfyUI workflows use the existing NovelToAnime PowerShell bridge by default, so downstream callers only talk to ServerFactory.
 
 ## Development
 
@@ -64,7 +66,9 @@ Copyable downstream clients:
 - [clients/comfyui-workflow.py](clients/comfyui-workflow.py)
 - [clients/zimage-t2i.py](clients/zimage-t2i.py)
 - [clients/zimage-i2i.py](clients/zimage-i2i.py)
+- [clients/flux2-klein.py](clients/flux2-klein.py)
 - [clients/ltx23-video.py](clients/ltx23-video.py)
+- [clients/blender-python.py](clients/blender-python.py)
 
 SSH tunnel from another machine:
 
@@ -93,7 +97,7 @@ curl -X POST \
   http://127.0.0.1:8866/v1/models/voxcpm2-tts/load
 ```
 
-`voxcpm2-tts`, `faster-whisper-large-v3`, `sam3-image`, and `indextts2` preload local weights or workers. `zimage-t2i`, `zimage-i2i`, `ltx23-video`, and `comfyui-workflow` start or check the fixed ComfyUI backend; ComfyUI loads the actual model weights when the workflow runs.
+`voxcpm2-tts`, `faster-whisper-large-v3`, `sam3-image`, and `indextts2` preload local weights or workers. `zimage-t2i`, `zimage-i2i`, `flux2-klein`, `ltx23-video`, and `comfyui-workflow` start or check the fixed ComfyUI backend; ComfyUI loads the actual model weights when the workflow runs. `blender-python` checks the Blender executable only; Blender starts per request and exits after the script finishes.
 
 Unload a model:
 
@@ -112,15 +116,29 @@ python clients/voxcpm2-tts.py \
   --output tts.wav
 ```
 
+VoxCPM2 reference-audio cloning uploads audio bytes; it does not send local file paths to the server:
+
+```bash
+python clients/voxcpm2-tts.py \
+  --base-url http://127.0.0.1:8866 \
+  --text '到！这是 ServerFactory 的参考音频克隆测试。' \
+  --reference-audio speaker.wav \
+  --voice-instruction '年轻女性，温柔，语速稍慢' \
+  --output voxcpm2-clone.wav
+```
+
 IndexTTS2 TTS:
 
 ```bash
 python clients/indextts2.py \
   --base-url http://127.0.0.1:8866 \
   --text '到！这是 ServerFactory 的 IndexTTS2 语音合成测试。' \
-  --prompt-wav /path/to/reference.wav \
+  --prompt-audio reference.wav \
+  --emotion calm \
   --output indextts2.wav
 ```
+
+The `indextts2` client uploads reference audio bytes with `multipart/form-data`; downstream machines do not need server-local audio paths. Speaker prompt source is required as either `--prompt-audio` upload or legacy `--prompt-wav` server path. Built-in emotions are `happy`, `angry`, `sad`, `fear`, `disgust`, `melancholy`, `surprise`, and `calm`.
 
 SAM3 image segmentation:
 
@@ -158,6 +176,20 @@ python clients/zimage-i2i.py \
 
 The `zimage-i2i` client uploads the image bytes with `multipart/form-data`; it does not send local file paths to the server.
 
+FLUX.2 Klein image editing:
+
+```bash
+python clients/flux2-klein.py \
+  --base-url http://127.0.0.1:8866 \
+  --image input.png \
+  --prompt 'Keep the subject and pose, change the background to a rainy night anime scene.' \
+  --megapixels 1.0 \
+  --seed 20260517 \
+  --output-dir flux2-klein-outputs
+```
+
+The `flux2-klein` client uploads image bytes with `multipart/form-data`; it does not send local file paths to the server. Useful optional parameters are `--steps`, `--cfg`, `--megapixels`, `--batch-size`, `--seed`, and `--negative-prompt`.
+
 LTX2.3 video generation:
 
 ```bash
@@ -187,6 +219,19 @@ python clients/ltx23-video.py \
   --fps 30 \
   --output-dir ltx23-i2v-outputs
 ```
+
+Blender Python script execution:
+
+```bash
+python clients/blender-python.py \
+  --base-url http://127.0.0.1:8866 \
+  --script scene.py \
+  --asset texture.png \
+  --params '{"camera":"front","resolution":[1920,1080]}' \
+  --output-dir blender-outputs
+```
+
+The `blender-python` client uploads script and asset bytes with `multipart/form-data`; it does not send local file paths to the server. Server-side run files are archived under `/home/lby/GitHub/ServerFactory/runs/blender/<run_id>/`, and returned `content_base64` files are decoded by the client into `--output-dir`.
 
 ComfyUI workflow:
 

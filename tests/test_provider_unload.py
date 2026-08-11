@@ -5,6 +5,7 @@ from pathlib import Path
 from serverfactory.config import (
     ComfyUIWorkflowConfig,
     FasterWhisperConfig,
+    Flux2KleinConfig,
     IndexTTS2Config,
     LTX23VideoConfig,
     Sam3ImageConfig,
@@ -14,6 +15,7 @@ from serverfactory.config import (
 )
 from serverfactory.providers.comfyui_workflow import ComfyUIWorkflowProvider
 from serverfactory.providers.faster_whisper import FasterWhisperProvider
+from serverfactory.providers.flux2_klein import Flux2KleinProvider
 from serverfactory.providers.indextts2 import IndexTTS2Provider
 from serverfactory.providers.ltx23_video import LTX23VideoProvider
 from serverfactory.providers.sam3_image import Sam3ImageProvider
@@ -193,6 +195,26 @@ def test_zimage_i2i_unload_calls_shared_comfyui_free(tmp_path: Path) -> None:
     fake_client = FakeComfyClient()
     provider = ZImageI2IProvider(
         ZImageI2IConfig(base_workflow=tmp_path / "zimage.json"),
+        client_factory=lambda cfg: fake_client,
+    )
+    provider._client = fake_client
+
+    result = provider.unload()
+
+    assert fake_client.free_calls == 1
+    assert result == {
+        "ok": True,
+        "backend": "comfyui",
+        "action": "free_memory",
+        "loaded_before": True,
+        "loaded_after": False,
+    }
+
+
+def test_flux2_klein_unload_calls_shared_comfyui_free(tmp_path: Path) -> None:
+    fake_client = FakeComfyClient()
+    provider = Flux2KleinProvider(
+        Flux2KleinConfig(base_workflow=tmp_path / "flux2-klein.json"),
         client_factory=lambda cfg: fake_client,
     )
     provider._client = fake_client
